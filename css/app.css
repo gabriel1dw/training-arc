@@ -837,6 +837,21 @@ ellipse.hm-bone{fill:#cfc3e0;fill-opacity:.16}
 .as-nudge span{flex:1;min-width:0}
 .as-nudge b{display:block;font-size:14px}
 .as-nudge a{flex:none;text-decoration:none}
+/* limited events: the Today card in the event's colors, its prize row, and the weather over the hero */
+.evc{display:flex;flex-direction:column;gap:10px;border-color:color-mix(in srgb,var(--e1) 55%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--e2) 85%,transparent),var(--panel) 70%)}
+.evc .fine{margin:0}
+.evc-h{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1;color:var(--e1);letter-spacing:.02em}
+.evc-qs{display:flex;flex-direction:column;gap:8px}
+.evc-qs .q-bar i{background:var(--e1)}
+.evc-prize{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px dashed color-mix(in srgb,var(--e1) 40%,transparent)}
+.ev-prizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ev-pz{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:6px 2px;border-radius:10px;background:rgba(0,0,0,.25);text-align:center}
+.ev-pz img{width:48px;height:48px;image-rendering:pixelated;filter:saturate(.75) brightness(.9)}
+.ev-pz.own img{filter:none}
+.ev-pz b{font-size:clamp(9.5px,2.9vw,11px);line-height:1.15;font-weight:700;overflow-wrap:break-word;hyphens:auto}
+.ev-next{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--e1) 45%,var(--line));font-size:13px;color:var(--dim)}
+.ev-next b{color:var(--fg)}
+canvas.ev-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;z-index:3;border-radius:inherit}
 .rl-mod .wk-link{font-size:13px;color:var(--dim)}
 .rl-taunt.rl-cheer{border-left-color:#3ddc84}
 .rl-taunt.rl-cheer .rl-quote{color:#c8ffe0}
@@ -1092,6 +1107,7 @@ a.st-link{text-decoration:none}
 .ob-legal a{color:var(--fg)}
 .st-group .st-link:first-child{border-top:0}
 .st-link>span{font-size:22px;color:var(--muted)}
+.st-time{flex:none;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:16px;color-scheme:dark}
 .st-switch{position:relative;flex:none;width:52px;height:32px;border-radius:16px;border:0;background:var(--line);cursor:pointer;transition:background .2s}
 .st-switch::after{content:"";position:absolute;inset:-8px -4px}   /* a 48px tall tap area around the switch */
 .st-switch i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--fg);transition:transform .2s}

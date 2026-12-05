@@ -2508,7 +2508,7 @@ function normalize(s){
   for (const h of s.history) if (!h.iso){ const d = new Date(`${h.date} ${yr}`); if (!isNaN(d)) h.iso = ymd(d > new Date() ? new Date(`${h.date} ${yr - 1}`) : d); }
   return s;
 }
-function save(){ if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); }   // saves the profile in use
+function save(){ if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); remindSoon(); }   // saves the profile in use (and refreshes phone reminders)
 
 /* ---------- Math ---------- */
 const inc = () => S.unit === 'lb' ? 5 : 2.5;
@@ -3023,7 +3023,7 @@ function startQuotes(){ clearInterval(quoteTimer); quoteTimer = setInterval(() =
 function bannerHTML(){
   const r = rankFor(S.xp), lv = levelInfo(S.xp);
   return `<div class="banner-wrap"${heroIn ? ` style="--hero-in:${heroIn}"` : ""}><button class="banner" data-act="openHero" aria-label="Customize your character">
-    <span class="banner-stage stage-bg">${flairLayer()}<canvas id="bannerImg" class="banner-img"${shopGlow()} width="128" height="208" role="img"></canvas>${shopPet()}<span class="banner-edit-wrap"><span class="banner-edit">Edit</span></span></span>
+    <span class="banner-stage stage-bg">${flairLayer()}${evFxLayer()}<canvas id="bannerImg" class="banner-img"${shopGlow()} width="128" height="208" role="img"></canvas>${shopPet()}<span class="banner-edit-wrap"><span class="banner-edit">Edit</span></span></span>
     <div class="banner-foot"><div class="banner-row"><span class="banner-name">${esc(S.hero.name || 'Hero')}</span><b class="num">Lv ${lv.L}</b></div>
       <div class="banner-row"><small>${r.k}-Rank · ${heroTitle()}</small></div>
       <div class="lifebar" aria-hidden="true"><i style="width:${lv.pct}%"></i></div>
@@ -3261,6 +3261,292 @@ function claimChallenge(){
   toast(`Challenge complete! +${fmt(rw.xp)} XP, +${rw.grind} Grind, +${rw.glory} Glory${rw.title ? `, and the title “${rw.title}”` : ''}.`);
 }
 
+/* ---------- Limited events ---------- */
+// Nine themed events a year on fixed dates (dates, looks and exclusive items: the event pack, window.TA_EVENTS).
+// Each has four quests from real training inside its dates, sized to your weekly plan when you first see it; every
+// workout logged since the event began counts. Each quest pays Grind and Glory; all four pay the event's exclusive
+// outfit, cape, aura and title (they can't be bought) plus bonus XP. Missed events come back next year.
+const EV_QUEST = {grind:100, glory:10}, EV_PRIZE_GLORY = 50;
+const evList = () => window.TA_EVENTS || [];
+const evAt = (ev, y) => ({...ev, from:`${y}-${ev.from}`, to:`${y}-${ev.to}`, key:`${ev.id}-${y}`});
+function eventNow(iso = todayIso()){ const y = iso.slice(0, 4); for (const ev of evList()){ const e = evAt(ev, y); if (iso >= e.from && iso <= e.to) return e; } return null; }
+function eventNext(iso = todayIso()){ let best = null; const y = +iso.slice(0, 4);
+  for (const ev of evList()) for (const yy of [y, y + 1]){ const e = evAt(ev, yy); if (e.from > iso && (!best || e.from < best.from)) best = e; } return best; }
+const evDays = e => dayNum(e.to) - dayNum(e.from) + 1;
+const evLogs = e => S.log.filter(l => l.iso && l.iso >= e.from && l.iso <= e.to && !l.bossFight);
+const logReps = l => (l.ex || []).reduce((a, x) => a + x.sets.reduce((b, s) => b + (s[1] || 0), 0), 0);
+// the event's weeks (Monday starts) and weekend days, inside its dates
+const evWeeks = e => [...new Set(Array.from({length:evDays(e)}, (_, i) => weekStart(addDays(e.from, i))))];
+const evWeekendDays = e => Array.from({length:evDays(e)}, (_, i) => addDays(e.from, i)).filter(d => [0, 6].includes(fromYmd(d).getDay())).length;
+// Goals are set once, the first time you see the event, from your weekly plan and your last four weeks. If you
+// first see it partway through (a late app update, a new player), they're sized to the days left plus what you've
+// already done since it began, so everyone can still finish.
+function evGoals(e){
+  const wks = evDays(e) / 7, g = Math.max(1, weekGoal()), work = Math.max(3, Math.round(g * wks * .7));
+  const past = [1, 2, 3, 4].map(k => weekLogsFrom(addDays(weekStart(e.from), -7 * k)));
+  const per = f => { const v = past.map(w => w.reduce((a, l) => a + f(l), 0)).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const full = [work, Math.max(30, Math.round(work * 12 / 5) * 5), Math.max(2, Math.round(work * .5)),
+    e.quest === 'weekend' ? Math.max(2, Math.min(evWeekendDays(e), Math.round(wks * 1.2)))
+    : e.quest === 'weeks' ? evWeeks(e).length
+    : e.quest === 'volume' ? (per(volOf) ? Math.max(1000, Math.ceil(per(volOf) * wks * .8 / 1000) * 1000) : 0)
+    : Math.max(150, Math.ceil((per(logReps) || work / wks * 120) * wks * .8 / 50) * 50)];   // reps
+  const today = todayIso(); if (today <= e.from) return full;
+  // late start: what's left of the event, from today
+  const share = (dayNum(e.to) - dayNum(today) + 1) / evDays(e), L = evLogs(e), days = new Set(L.map(l => l.iso));
+  const now = [L.length, L.reduce((a, l) => a + (l.sets || 0), 0), L.filter(l => l.full).length,
+    e.quest === 'weekend' ? [...days].filter(d => [0, 6].includes(fromYmd(d).getDay())).length
+    : e.quest === 'weeks' ? evWeeks(e).filter(w => L.some(l => weekStart(l.iso) === w)).length
+    : e.quest === 'volume' ? Math.round(L.reduce((a, l) => a + volOf(l), 0)) : L.reduce((a, l) => a + logReps(l), 0)];
+  const left = {...e, from:today}, round = [1, 5, 1, e.quest === 'volume' ? 1000 : e.quest === 'reps' ? 50 : 1];
+  const fresh = i => i === 3 && e.quest === 'weekend' ? Math.min(evWeekendDays(left), Math.max(1, Math.round(full[3] * share)))
+    : i === 3 && e.quest === 'weeks' ? evWeeks(left).length : Math.max(1, Math.round(full[i] * share));
+  return full.map((f, i) => !f ? 0 : Math.min(f, Math.ceil((now[i] + fresh(i)) / round[i]) * round[i]));
+}
+function evState(e){ const all = S.events = S.events || {};
+  if (!all[e.key]) all[e.key] = {goals:evGoals(e), got:[0, 0, 0, 0], prize:0};
+  return all[e.key]; }
+function evQuests(e){
+  const st = evState(e), L = evLogs(e), g = st.goals, days = new Set(L.map(l => l.iso));
+  // with no lifting history to size a volume goal, count sets instead
+  const themed = e.quest === 'weekend' ? {text:`Train on ${g[3]} weekend day${g[3] === 1 ? '' : 's'}`, val:[...days].filter(d => [0, 6].includes(fromYmd(d).getDay())).length}
+    : e.quest === 'weeks' ? {text:`Train every week of the event (${g[3]} week${g[3] === 1 ? '' : 's'})`, val:evWeeks(e).filter(w => L.some(l => weekStart(l.iso) === w)).length}
+    : e.quest === 'volume' && g[3] ? {text:`Move ${fmt(g[3])} ${S.unit} in total`, val:Math.round(L.reduce((a, l) => a + volOf(l), 0))}
+    : e.quest === 'volume' ? {text:'Log 20 more sets on top of the rest', val:Math.max(0, L.reduce((a, l) => a + (l.sets || 0), 0) - g[1]), goal:20}
+    : {text:`Do ${fmt(g[3])} reps`, val:L.reduce((a, l) => a + logReps(l), 0)};
+  return [{text:`Work out ${g[0]} times`, val:L.length, goal:g[0]}, {text:`Log ${g[1]} sets`, val:L.reduce((a, l) => a + (l.sets || 0), 0), goal:g[1]},
+    {text:`Full-clear ${g[2]} workouts`, val:L.filter(l => l.full).length, goal:g[2]}, {goal:g[3], ...themed}]
+    .map((q, i) => ({...q, done:q.val >= q.goal, got:!!st.got[i]}));
+}
+const evItems = e => (e.items || []).map(id => window.TA_SHOP && TA_SHOP.item(id)).filter(Boolean);
+// the event items get their recolored art a moment after launch: redraw the event card once it's ready
+// (the hero's shirt is drawn from the outfit icon, so a hero already drawn in event gear is redrawn with the emblem)
+if (window.TA_EVENTS_READY) TA_EVENTS_READY.then(() => {
+  for (const ev of evList()) for (const id of ev.items || []) delete ICONPX[id];
+  RENDERS.clear(); if (document.querySelector('.evc, canvas.banner-img')) render(); });
+function evClaim(i){ const e = eventNow(); if (!e) return; const st = evState(e), q = evQuests(e)[i];
+  if (!q || !q.done || st.got[i]) return; st.got[i] = 1;
+  if (window.TA_SHOP){ TA_SHOP.addCoins(EV_QUEST.grind); TA_SHOP.addGems(EV_QUEST.glory); }
+  save(); render(); sfx('quest'); buzz(15); toast(`${e.name} quest done: +${EV_QUEST.grind} Grind, +${EV_QUEST.glory} Glory.`); remindPlan(); }
+function evPrize(){ const e = eventNow(); if (!e) return; const st = evState(e); if (st.prize || !st.got.every(Boolean)) return;
+  st.prize = 1; const old = S.xp, xp = Math.round(300 * XP_MULT[prog().rank]); S.xp += xp;
+  const got = evItems(e).filter(it => TA_SHOP.grant(it.id)).map(it => it.name); TA_SHOP.addGems(EV_PRIZE_GLORY);
+  save(); render(); sfx('quest'); buzz(30); rankCheck(old); remindPlan();
+  rvDlg(`<b class="rl-h">${esc(e.name)} complete!</b><p class="fine">${esc(e.icon)} You earned the whole event. These are yours for good, and nobody can buy them:</p>
+    <div class="ev-prizes">${evItems(e).map(it => `<span class="ev-pz"><img src="${it.icon}" alt=""><b>${esc(it.name)}</b></span>`).join('')}</div>
+    <p class="fine">Plus <b>+${fmt(xp)} XP</b> and <b>+${EV_PRIZE_GLORY} Glory</b>. Put them on in the character editor.</p>
+    <div class="story-foot"><span></span><button type="button" class="btn btn-power btn-sm" data-act="rvClose">Nice!</button></div>`);
+  if (!got.length) toast('You already had these items, so the Glory is a little thank-you.'); }
+function eventHTML(){
+  const e = eventNow();
+  if (!e){ const n = eventNext(); if (!n) return ''; const d = dayNum(n.from) - dayNum(todayIso());
+    return `<div class="ev-next" style="--e1:${n.c1}"><span aria-hidden="true">${n.icon}</span><span>Next event: <b>${esc(n.name)}</b> starts ${fromYmd(n.from).toLocaleDateString(undefined, {month:'short', day:'numeric'})}${d <= 14 ? ` · in ${d} day${d === 1 ? '' : 's'}` : ''}</span></div>`; }
+  const qs = evQuests(e), st = evState(e), left = dayNum(e.to) - dayNum(todayIso()), all = qs.every(q => q.got), its = evItems(e);
+  return `<section class="panel evc" style="--e1:${e.c1};--e2:${e.c2}" aria-label="${esc(e.name)} event">
+    <div class="row-between"><span class="eyebrow">Limited event</span><span class="fine">${left ? `${left} day${left === 1 ? '' : 's'} left` : 'Last day!'}</span></div>
+    <h3 class="evc-h"><span aria-hidden="true">${e.icon}</span> ${esc(e.name)}</h3><p class="fine">${esc(e.say)}</p>
+    <div class="evc-qs">${qs.map((q, i) => `<div class="quest${q.got ? ' done' : ''}"><span class="q-check" aria-hidden="true">${q.got ? CHECK : ''}</span>
+      <div class="q-body"><span class="q-text">${esc(q.text)}</span><div class="q-bar" role="img" aria-label="${fmt(q.val)} of ${fmt(q.goal)}"><i style="width:${Math.min(100, q.val / Math.max(1, q.goal) * 100)}%"></i></div>
+        <div class="row-between"><span class="q-prog num">${fmt(Math.min(q.val, q.goal))} / ${fmt(q.goal)}</span>${q.got ? '<span class="q-got">Claimed</span>' : q.done ? `<button type="button" class="btn btn-power btn-sm" data-act="evClaim" data-v="${i}">Claim</button>` : `<span class="q-rw num">+${EV_QUEST.grind} Grind · +${EV_QUEST.glory} Glory</span>`}</div></div></div>`).join('')}</div>
+    <div class="evc-prize"><span class="eyebrow">${st.prize ? 'Event complete' : 'Finish all four for'}</span>
+      <div class="ev-prizes">${its.map(it => `<span class="ev-pz${st.prize ? ' own' : ''}"><img src="${it.icon}" alt=""><b>${esc(it.name)}</b></span>`).join('')}</div>
+      ${st.prize ? '<p class="fine">Yours for good. Wear them in the character editor.</p>' : all ? '<button type="button" class="btn btn-power" data-act="evPrize">Claim event rewards</button>' : '<p class="fine">Exclusive to this event: they can\'t be bought, and they won\'t come back until next year.</p>'}</div>
+  </section>`;
+}
+// The event's weather over your hero on Today, in chunky pixels (one canvas pixel = 3 screen pixels).
+// n: how many; vy / vx: speed ranges per frame; sway: side-to-side drift; from: where new ones appear.
+const EV_FX = {
+  snow:{n:44, cols:['#ffffff', '#dff3ff', '#bfe6ff'], vy:[.12, .34], vx:[-.02, .02], sway:.18, shape:'dot', from:'top'},
+  confetti:{n:34, cols:['#ffd23f', '#ff5a8a', '#4cc3ff', '#3ddc97', '#ffffff'], vy:[.22, .45], vx:[-.08, .08], sway:.25, shape:'conf', from:'top'},
+  hearts:{n:12, cols:['#ff5a8a', '#ff9ab8', '#e8406a'], vy:[-.24, -.12], vx:[-.04, .04], sway:.2, shape:'heart', from:'bottom'},
+  petals:{n:26, cols:['#f6b6d0', '#ffd6e6', '#ffffff'], vy:[.14, .28], vx:[.06, .18], sway:.3, shape:'petal', from:'top'},
+  sun:{n:16, cols:['#fff6c8', '#ffe27a', '#ffffff'], vy:[-.03, .03], vx:[-.03, .03], sway:0, shape:'twinkle', from:'any'},
+  sparks:{burst:true, cols:['#ff5a3a', '#ffd23f', '#4cc3ff', '#ffffff', '#ff7ae0']},
+  lights:{n:22, cols:['#fff6c8', '#f2d24a'], vy:[-.16, -.05], vx:[-.03, .03], sway:.1, shape:'twinkle', from:'bottom'},
+  bats:{n:5, cols:['#6a4a8a', '#4a2a6a', '#8a6aa8'], vy:[-.04, .04], vx:[.3, .55], sway:.25, shape:'bat', from:'left'},
+  leaves:{n:20, cols:['#ff8a2a', '#c8561f', '#f2c94c', '#8a3a1a'], vy:[.18, .36], vx:[.05, .16], sway:.35, shape:'leaf', from:'top'}
+};
+const evFxLayer = () => { const e = eventNow(); return e && EV_FX[e.fx] ? `<canvas class="ev-fx" data-fx="${e.fx}" aria-hidden="true"></canvas>` : ''; };
+const evFxStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EV_SHAPES = {heart:['.x.x.', 'xxxxx', '.xxx.', '..x..'], batUp:['x...x', '.xxx.', '..x..'], batDown:['..x..', '.xxx.', 'x...x']};
+const evRnd = ([a, b]) => a + Math.random() * (b - a);
+function evSpawn(cfg, W, H, anywhere){
+  const p = {c:cfg.cols[Math.floor(Math.random() * cfg.cols.length)], vy:evRnd(cfg.vy), vx:evRnd(cfg.vx), ph:Math.random() * 7, s:Math.random() < .25 ? 2 : 1};
+  if (anywhere || cfg.from === 'any'){ p.x = Math.random() * W; p.y = Math.random() * H; }
+  else if (cfg.from === 'top'){ p.x = Math.random() * W; p.y = -3; } else if (cfg.from === 'bottom'){ p.x = Math.random() * W; p.y = H + 3; }
+  else { p.x = -6; p.y = Math.random() * H * .6; }
+  return p;
+}
+function evFxDraw(x, st, t, W, H){
+  x.clearRect(0, 0, W, H); const cfg = st.cfg;
+  if (cfg.burst){   // fireworks: a new burst every so often, sparks falling and fading
+    if (t - (st.last || 0) > 1100){ st.last = t; const cx = W * (.2 + Math.random() * .6), cy = H * (.12 + Math.random() * .3), c = cfg.cols[Math.floor(Math.random() * cfg.cols.length)];
+      for (let i = 0; i < 18; i++){ const a = i / 18 * Math.PI * 2, v = .35 + Math.random() * .45; st.ps.push({x:cx, y:cy, vx:Math.cos(a) * v, vy:Math.sin(a) * v, c, life:1}); } }
+    st.ps = st.ps.filter(p => p.life > 0);
+    for (const p of st.ps){ p.x += p.vx; p.y += p.vy; p.vy += .008; p.vx *= .985; p.life -= .012; x.globalAlpha = Math.max(0, p.life); x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    x.globalAlpha = 1; return;
+  }
+  for (const p of st.ps){
+    p.y += p.vy; p.x += p.vx + Math.sin(t / 700 + p.ph) * cfg.sway * .3;
+    const out = p.y > H + 4 || p.y < -5 || p.x > W + 7 || p.x < -8;
+    if (out) Object.assign(p, evSpawn(cfg, W, H));
+    x.fillStyle = p.c; const px = Math.round(p.x), py = Math.round(p.y);
+    if (cfg.shape === 'dot'){ x.globalAlpha = .55 + .45 * Math.abs(Math.sin(p.ph)); x.fillRect(px, py, p.s, p.s); }
+    else if (cfg.shape === 'conf'){ const flip = Math.sin(t / 140 + p.ph) > 0; x.fillRect(px, py, flip ? 2 : 1, flip ? 1 : 2); }
+    else if (cfg.shape === 'petal' || cfg.shape === 'leaf'){ const flip = Math.sin(t / 260 + p.ph) > 0; x.fillRect(px, py, flip ? 2 : 1, flip ? 1 : 2); if (cfg.shape === 'leaf'){ x.globalAlpha = .6; x.fillRect(px + (flip ? 2 : 1), py, 1, 1); } }
+    else if (cfg.shape === 'twinkle'){ const a = (Math.sin(t / 420 + p.ph) + 1) / 2; x.globalAlpha = a; x.fillRect(px, py, 1, 1); if (a > .7){ x.globalAlpha = a * .6; x.fillRect(px - 1, py, 3, 1); x.fillRect(px, py - 1, 1, 3); } }
+    else { const rows = cfg.shape === 'heart' ? EV_SHAPES.heart : Math.sin(t / 90 + p.ph) > 0 ? EV_SHAPES.batUp : EV_SHAPES.batDown;
+      const k = cfg.shape === 'bat' ? 2 : 1;   // bats are drawn twice as big, or they vanish into a dark stage
+      x.globalAlpha = cfg.shape === 'heart' ? .85 : 1; rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'x') x.fillRect(px + i * k, py + j * k, k, k); })); }
+    x.globalAlpha = 1;
+  }
+}
+const evFxState = new WeakMap(); let evFxRunning = false;
+function evFxTick(t){
+  const cvs = [...document.querySelectorAll('canvas.ev-fx')].filter(c => c.isConnected && c.clientWidth);
+  if (!cvs.length || document.hidden){ evFxRunning = false; return; }
+  for (const cv of cvs){
+    const W = Math.max(1, Math.round(cv.clientWidth / 3)), H = Math.max(1, Math.round(cv.clientHeight / 3)), cfg = EV_FX[cv.dataset.fx];
+    let st = evFxState.get(cv);
+    if (!st || cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; st = {cfg, ps:cfg.burst ? [] : Array.from({length:cfg.n}, () => evSpawn(cfg, W, H, true))}; evFxState.set(cv, st); }
+    evFxDraw(cv.getContext('2d'), st, t, W, H);
+  }
+  if (evFxStill()){ evFxRunning = false; return; }   // reduced motion: one still frame, no movement
+  requestAnimationFrame(evFxTick);
+}
+function evFxStart(){ if (evFxRunning || !document.querySelector('canvas.ev-fx')) return; evFxRunning = true; requestAnimationFrame(evFxTick); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) evFxStart(); });
+
+/* ---------- Workout reminders (the App Store app) ---------- */
+// Phone notifications from the Local Notifications plugin, so only the App Store app has them; the phone asks
+// permission only when you turn them on. They're rebuilt a few seconds after any save and whenever the app comes
+// back, so finishing a workout or moving a day updates them. Kinds (each with its own switch in Settings):
+//   training day  at your time on planned days you haven't trained, naming that day's workout, with a line picked
+//                 for the moment (back after a break, close to a rank, a streak to keep, event quests, a master)
+//   streak saver  a second nudge on the last planned day of a week you haven't finished yet
+//   weekly recap  Sunday evening: this week's workouts, sets and XP
+//   events        when one starts, at its halfway point, and two days before it ends, while quests are left
+// Press and hold a training reminder for "Start workout", which opens the app straight into it.
+// (function declarations, not consts: save() calls remindSoon() and can run before this part of the file has)
+function NOTIF(){ return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications) && Capacitor.Plugins.LocalNotifications; }
+const RM = {base:7100, n:40, train:0, saver:16, recap:20, event:24, season:27, chal:28, raid:29, rest:30, test:39};   // notification ids: base + slot
+const remindSet = () => S.remind = Object.assign({on:false, time:'17:30', ev:true, streak:true, recap:true, prog:true, rest:false}, S.remind || {});
+// a little progress bar for the notification text: ▰▰▰▱ (iPhones draw these crisply)
+const nBar = (v, goal, n = 8) => { const f = Math.max(0, Math.min(n, Math.round(v / Math.max(1, goal) * n))); return '▰'.repeat(f) + '▱'.repeat(n - f); };
+const REST_LINES = ['Recovery is where the muscle gets built. Ten minutes of stretching still counts as a check-in.', 'Rest day. Walk, stretch, drink water. Your hero levels up tomorrow.',
+  'Muscles grow while you rest. A short mobility flow keeps your daily check-in going.', 'No workout today, and that\'s the plan. Sleep well, eat well.'];
+var remindT = 0, remindReady = false;
+function remindSoon(){ if (!NOTIF()) return; clearTimeout(remindT); remindT = setTimeout(remindPlan, 4000); }
+const remindWhen = t => { const [h, m] = String(t || '17:30').split(':').map(Number), d = new Date(2000, 0, 1, h || 0, m || 0); return d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}); };
+const remindAt = (iso, hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), d = fromYmd(iso); d.setHours(h || 0, m || 0, 0, 0); return d; };
+const addMin = (hhmm, n) => { const [h, m] = String(hhmm).split(':').map(Number), t = Math.min(21 * 60 + 30, (h || 0) * 60 + (m || 0) + n); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+// a master's words for the reminder: short ones only, from the masters (or your own rivals)
+const remindQuote = iso => { const pool = ALL_QUOTES.filter(q => quoteFits(q) && q.text.length <= 90); const q = pool[seeded('rq' + iso, pool.length)]; return q ? `“${q.text}” – ${q.by}` : 'Your hero is waiting.'; };
+// weeks in a row that hit the weekly goal, not counting this week
+function streakBefore(){ const c = {}, goal = weekGoal(); for (const l of S.log) if (l.iso){ const k = weekStart(l.iso); c[k] = (c[k] || 0) + 1; }
+  const d = fromYmd(weekStart(todayIso())); let n = 0; for (let i = 0; i < 520; i++){ d.setDate(d.getDate() - 7); if ((c[ymd(d)] || 0) >= goal) n++; else break; } return n; }
+// what to say on a training day: the first upcoming one is personal; later ones lean on streaks, events and quotes
+function remindLine(iso, first){
+  const lastIso = S.log.reduce((m, l) => l.iso && !l.bossFight && l.iso > m ? l.iso : m, ''), gap = lastIso ? dayNum(iso) - dayNum(lastIso) : 0;   // the most recent workout, wherever it sits in the log
+  if (first && gap >= 4) return `It's been ${gap} days. Your hero's getting restless. A short session still counts.`;
+  const n = nextRank(S.xp), recent = S.log.filter(l => l.xp).slice(0, 8), per = recent.length ? recent.reduce((a, l) => a + l.xp, 0) / recent.length : 0;
+  if (first && n && per){ const k = Math.ceil((n.xp - S.xp) / per); if (k >= 1 && k <= 3) return k === 1 ? `This workout could take you to ${n.k}-Rank.` : `About ${k} workouts from ${n.k}-Rank. This one counts.`; }
+  const e = eventNow(iso); if (e && !((S.events || {})[e.key] || {}).prize && seeded('re' + iso, 3) === 0){ const left = (S.events || {})[e.key] ? evQuests(e).filter(q => !q.got).length : 4;
+    if (left) return `${e.icon} ${e.name}: ${left} quest${left === 1 ? '' : 's'} left for the exclusive gear.`; }
+  const st = streakBefore(); if (st >= 2 && seeded('rs' + iso, 3) === 0) return weekStart(iso) === weekStart(todayIso()) ? `Keep your ${st}-week streak alive.` : 'Keep your weekly streak alive.';   // later weeks: the count isn't known yet
+  return remindQuote(iso);
+}
+function remindList(){
+  const r = remindSet(), soon = Date.now() + 60e3, list = [], horizon = addDays(todayIso(), 27), plan = projectPlan(horizon), p = prog(), done = logsByDay();
+  const add = (slot, iso, hhmm, title, body, extra) => { const at = remindAt(iso, hhmm); if (at.getTime() > soon) list.push({id:RM.base + slot, title, body, schedule:{at, allowWhileIdle:true}, ...extra}); };
+  // training days, up to 14 ahead
+  let k = 0, first = true;
+  for (const iso of Object.keys(plan).sort()){ if (k >= 16) break; if (done[iso]) continue;
+    const pl = plan[iso], boss = !pl.deload && bossDay(p, pl.w, pl.d), name = pl.deload ? `${pl.name} (deload)` : pl.name;
+    add(RM.train + k, iso, r.time, boss ? `⚔️ Boss day: ${bossName(p)}` : `🏋️ ${name} is waiting`,
+      `${remindLine(iso, first)}\n${boss ? 'Win it to finish your arc.' : `${p.name} · Week ${pl.w + 1}, Day ${pl.d + 1}`}`, {actionTypeId:'TA_TRAIN', extra:{go:'train'}});
+    if (remindAt(iso, r.time).getTime() > soon){ k++; first = false; } }
+  // streak saver: the last planned day of each week, while that week's goal isn't met (a workout rebuilds all of this)
+  // This week it's exact: only when one workout is all that's missing and that day is left. Later weeks get a
+  // softer line, and become exact once you open the app that week (every open rebuilds the schedule).
+  if (r.streak){ const goal = weekGoal(), st = streakBefore(), thisWeek = weekStart(todayIso()); let s = 0;
+    for (const ws of [...new Set(Object.keys(plan).map(weekStart))].sort().slice(0, 4)){
+      const days = Object.keys(plan).filter(d => weekStart(d) === ws).sort(), need = goal - weekLogsFrom(ws).length, now = ws === thisWeek;
+      if (!days.length || s >= 4 || (now && (need !== 1 || days.length !== 1))) continue;
+      const keep = st < 1 ? 'this week\'s goal' : now ? `your ${st + 1}-week streak` : 'your streak going';   // later weeks: the count isn't known yet
+      const had = weekLogsFrom(ws).length;
+      add(RM.saver + s++, days[days.length - 1], addMin(r.time, 120), '🔥 Last chance this week',
+        now ? `${nBar(had, goal, Math.min(8, goal))} ${had}/${goal} this week\nOne workout keeps ${keep}. Even 20 minutes counts.` : `Last training day of the week.\nIf you're one short, tonight keeps ${keep}.`,
+        {actionTypeId:'TA_TRAIN', extra:{go:'train'}}); } }
+  // weekly recap: this Sunday evening, once there's something to recap
+  if (r.recap){ const ws = weekStart(todayIso()), L = weekLogsFrom(ws), sun = addDays(ws, 6);
+    if (L.length){ const sets = L.reduce((a, l) => a + (l.sets || 0), 0), xp = L.reduce((a, l) => a + (l.xp || 0), 0), hit = L.length >= weekGoal();
+      add(RM.recap, sun, '18:30', '📊 Your week in review', `${nBar(L.length, weekGoal(), Math.min(8, weekGoal()))} ${L.length}/${weekGoal()} workouts · ${fmt(sets)} sets · +${fmt(xp)} XP\n${hit ? `Weekly goal hit${streakBefore() ? `. Streak: ${streakBefore() + 1} weeks 🔥` : '.'}` : 'New week tomorrow. Fresh start.'}`, {extra:{go:'progress'}}); } }
+  // progress: the season track closing, this week's challenge, and a new raid boss (Premium, which Founders have)
+  if (r.prog){ const s = seasonState(), ym = todayIso().slice(0, 7), endIso = ymd(new Date(+ym.slice(0, 4), +ym.slice(5), 0)), name = SEASON_NAMES[+ym.slice(5) - 1];
+    if (s.got < SEASON_TIERS.length){ const pz = seasonPrize(), pn = pz && window.TA_SHOP ? TA_SHOP.item(pz).name : '50 Glory';   // everything owned: the season pays Glory instead
+      add(RM.season, addDays(endIso, -2), '13:00', `🏆 ${name} season ends in 2 days`, `${nBar(s.got, SEASON_TIERS.length, 10)} Tier ${s.got}/${SEASON_TIERS.length}\nTier 10 pays ${pn}. Every workout moves you up.`, {extra:{go:'today'}}); }
+    const c = challenge(), cp = chalProgress(c), csun = addDays(c.wk, 6);
+    if (!c.claimed) add(RM.chal, csun, '12:00', cp.val >= cp.goal ? '🎁 Your weekly challenge reward is waiting' : '🎯 Weekly challenge ends tonight',
+      cp.val >= cp.goal ? 'You finished it. Claim the XP, Grind and Glory on Today before midnight.' : `${chalText(c)}\n${nBar(cp.val, cp.goal)} ${fmt(Math.min(cp.val, cp.goal))}/${fmt(cp.goal)}`, {extra:{go:'today'}});
+    const first = ymd(new Date(+ym.slice(0, 4), +ym.slice(5), 1)), P = isPremium() && premBoss(first);
+    if (P) add(RM.raid, first, '11:00', `🐉 New raid boss: ${P.name}`, 'Every set you log this month hits it.\nTake it down for its exclusive loot.', {extra:{go:'today'}}); }
+  // events
+  if (r.ev){ const e = eventNow(), n = eventNext(), open = e && !((S.events || {})[e.key] || {}).prize;
+    if (open){ const half = addDays(e.from, Math.floor(evDays(e) / 2)), left = (S.events || {})[e.key] ? evQuests(e).filter(q => !q.got).length : 4;
+      if (half > todayIso()) add(RM.event, half, '12:00', `${e.icon} ${e.name} is half over`, `${nBar(4 - left, 4, 4)} ${4 - left}/4 quests\nThe ${e.name} gear won't be back until next year.`, {extra:{go:'today'}});
+      add(RM.event + 1, addDays(e.to, -2), '12:00', `${e.icon} ${e.name} ends in 2 days`, `${nBar(4 - left, 4, 4)} ${4 - left}/4 quests\nLast call for the exclusive gear.`, {extra:{go:'today'}}); }
+    if (n && dayNum(n.from) - dayNum(todayIso()) <= 28) add(RM.event + 2, n.from, '10:00', `${n.icon} ${n.name} starts today`, `New limited event: 4 quests, 4 pieces of gear you can only earn now.\n${n.say}`, {extra:{go:'today'}}); }
+  // rest days (off unless you turn it on): a gentle note on days with no workout planned
+  if (r.rest){ let n = 0; const busy = new Set(list.map(x => ymd(x.schedule.at)));   // never on a day that already has a note
+    for (let i = 1; i < 21 && n < 6; i++){ const iso = addDays(todayIso(), i); if (plan[iso] || trainsOn(iso) || busy.has(iso)) continue;
+    add(RM.rest + n++, iso, r.time, '🧘 Rest day', REST_LINES[seeded('rd' + iso, REST_LINES.length)], {extra:{go:'today'}}); } }
+  // never more than 3 on one day: your workout first, then the streak saver, event deadlines, the recap, and the rest
+  const slot = x => x.id - RM.base, pri = x => { const s = slot(x); return s < RM.saver ? 1 : s < RM.recap ? 2 : s === RM.event + 1 || s === RM.event + 2 ? 3 : s === RM.recap ? 4 : s === RM.chal ? 5 : s === RM.season ? 6 : s === RM.raid ? 7 : s === RM.event ? 8 : 9; };
+  const byDay = {}; for (const x of list) (byDay[ymd(x.schedule.at)] = byDay[ymd(x.schedule.at)] || []).push(x);
+  return Object.values(byDay).flatMap(day => day.sort((p1, p2) => pri(p1) - pri(p2)).slice(0, 3));
+}
+async function remindPlan(){
+  const N = NOTIF(); if (!N) return; remindBoot();
+  try { await N.cancel({notifications:Array.from({length:RM.n}, (_, i) => ({id:RM.base + i}))}); } catch(e){}
+  if (!remindSet().on) return;
+  try { if ((await N.checkPermissions()).display !== 'granted') return; } catch(e){ return; }
+  const list = remindList(); try { if (list.length) await N.schedule({notifications:list}); } catch(e){}
+}
+// the "Start workout" button on training reminders, and what a tap opens
+function remindBoot(){ const N = NOTIF(); if (!N || remindReady) return; remindReady = true;
+  try { N.registerActionTypes({types:[{id:'TA_TRAIN', actions:[{id:'start', title:'Start workout', foreground:true}]}]}); } catch(e){}
+  try { N.addListener('localNotificationActionPerformed', ev => { const go = ((ev.notification || {}).extra || {}).go || 'today';
+    document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch(e){} });
+    tab = go === 'progress' ? 'progress' : 'today'; render();
+    if (go === 'train' && ev.actionId === 'start') setTimeout(() => { const b = document.querySelector('[data-act="startWk"]'); if (b) b.click(); }, 350); }); } catch(e){} }
+async function remindTest(){ const N = NOTIF(); if (!N) return; let ok = false;
+  try { ok = (await N.checkPermissions()).display === 'granted' || (await N.requestPermissions()).display === 'granted'; } catch(e){}
+  if (!ok){ toast('Notifications are off for Training Arc. Turn them on in your iPhone\'s Settings › Notifications › Training Arc.'); return; }
+  remindBoot(); const pl = projectPlan(addDays(todayIso(), 14)), iso = Object.keys(pl).sort()[0], p = prog();
+  const title = iso ? `🏋️ ${pl[iso].name} is waiting` : '🏋️ Your hero is waiting', ctx = iso ? `\n${p.name} · Week ${pl[iso].w + 1}, Day ${pl[iso].d + 1}` : '';
+  try { await N.schedule({notifications:[{id:RM.base + RM.test, title, body:remindLine(iso || todayIso(), true) + ctx, schedule:{at:new Date(Date.now() + 5000), allowWhileIdle:true}, actionTypeId:'TA_TRAIN', extra:{go:'train'}}]}); } catch(e){}
+  toast('Test notification in 5 seconds. Lock your phone or go to the home screen to see it.'); }
+async function remindToggle(k){ const r = remindSet(), N = NOTIF(); if (!N) return;
+  if (k !== 'on'){ r[k] = !r[k]; save(); renderSettings(); remindPlan(); return; }
+  if (r.on){ r.on = false; save(); renderSettings(); remindPlan(); toast('Reminders off.'); return; }
+  let ok = false; try { ok = (await N.requestPermissions()).display === 'granted'; } catch(e){}
+  if (!ok){ toast('Notifications are off for Training Arc. Turn them on in your iPhone\'s Settings › Notifications › Training Arc.'); return; }
+  r.on = true; save(); renderSettings(); await remindPlan(); toast(`Reminders on: ${remindWhen(r.time)} on your training days.`); }
+function remindHTML(){ if (!NOTIF()) return ''; const r = remindSet();
+  const sw = (k, on, label, hint) => `<div class="st-row"><div><b>${label}</b><span>${hint}</span></div><button type="button" class="st-switch" role="switch" data-act="remind" data-k="${k}" aria-checked="${!!on}" aria-label="${label}"><i></i></button></div>`;
+  return `<h4 class="st-h">Reminders</h4><div class="st-group">
+    ${sw('on', r.on, 'Training day reminder', 'Names that day\'s workout. Only on planned days you haven\'t trained yet')}
+    ${r.on ? `<div class="st-row"><div><b>Time</b><span>${remindWhen(r.time)}</span></div><input type="time" class="st-time" id="remindTime" value="${esc(r.time)}" aria-label="Reminder time"></div>
+    ${sw('streak', r.streak, 'Streak saver', `A last-chance nudge around ${remindWhen(addMin(r.time, 120))} on the final training day of a week you haven't finished`)}
+    ${sw('recap', r.recap, 'Weekly recap', 'Sunday evening: your workouts, sets and XP for the week')}
+    ${sw('ev', r.ev, 'Event updates', 'When an event starts, at halfway, and 2 days before it ends')}
+    ${sw('prog', r.prog, 'Progress updates', 'The season track closing, your weekly challenge, and each month\'s new raid boss')}
+    ${sw('rest', r.rest, 'Rest day check-ins', 'A gentle note on days with no workout planned')}
+    <div class="st-row"><div><b>Try it</b><span>Press and hold a reminder for a Start workout button</span></div><button type="button" class="btn btn-ghost btn-sm" data-act="remindTest">Send a test</button></div>` : ''}</div>`; }
+document.addEventListener('change', e => { if (e.target.id !== 'remindTime' || !e.target.value) return; remindSet().time = e.target.value; save(); remindPlan(); renderSettings(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) remindSoon(); });   // a new day: today's reminder may need to go
+setTimeout(() => { if (NOTIF()){ remindBoot(); remindSoon(); } }, 1500);   // on launch: listen for taps, and refresh the schedule
+
 function questsHTML(){
   const qs = questList(), n = weekStreak(), m = streakMult(n);
   const row = q => `<div class="quest${q.done ? ' done' : ''}">
@@ -3351,7 +3637,7 @@ function viewToday(){
   let h = todayHead() + gateCardHTML() + bannerHTML();
   h += sec('Today\'s workout', stage + list + restWarnHTML() + deloadHTML() + restDayHTML() + coachHTML());
   h += sec('Goals', checkinHTML() + questsHTML() + todaySocial());
-  h += sec('Events', dxpHTML() + premBossHTML() + cmTodayHTML() + seasonHTML());   // the monthly season track, here as well as on Progress
+  h += sec('Events', eventHTML() + dxpHTML() + premBossHTML() + cmTodayHTML() + seasonHTML());   // the monthly season track, here as well as on Progress
   h += sec('Fuel', fuelHTML() + nutTodayHTML());
   if (!shut) h += scrollHTML();
   return h;
@@ -6193,6 +6479,7 @@ function renderSettings(){
       ${sw('quotes', 'Quotes', 'Words from the masters on Today and between sets')}
       ${sw('story', 'Story scenes', 'Short scenes when an arc starts, before its boss and after you win')}
     </div>
+    ${remindHTML()}
     <h4 class="st-h">Units</h4>
     <div class="st-group"><div class="st-row"><div><b>Weight</b><span>Your maxes convert automatically</span></div>
       <div class="seg" role="group" aria-label="Units"><button type="button" data-act="unit" data-unit="lb" aria-pressed="${S.unit === 'lb'}">lb</button><button type="button" data-act="unit" data-unit="kg" aria-pressed="${S.unit === 'kg'}">kg</button></div></div></div>
@@ -8662,7 +8949,7 @@ function render(animate){
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   if (animate) [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 6)));
   if (tab === 'maxes') updateEstimate();
-  paintHeroes();
+  paintHeroes(); evFxStart();
   if (settingsOpen()) renderSettings();
 }
 function updateSessionXp(){
@@ -8913,6 +9200,10 @@ document.addEventListener('click', e => {
   else if (a === 'pref'){ S.prefs[t.dataset.k] = !S.prefs[t.dataset.k]; save(); if (t.dataset.k === 'restAuto' && !S.prefs.restAuto) stopRest(); render(); }
   else if (a === 'restScale'){ S.prefs.restScale = +t.dataset.v; save(); renderSettings(); }
   else if (a === 'chalClaim') claimChallenge();
+  else if (a === 'evClaim') evClaim(+t.dataset.v);
+  else if (a === 'evPrize') evPrize();
+  else if (a === 'remind') remindToggle(t.dataset.k);
+  else if (a === 'remindTest') remindTest();
   else if (a === 'checkin') claimCheckin();
   else if (a === 'restPick') restPick(t.dataset.k, t.dataset.v);
   else if (a === 'restClaim') restClaim();
@@ -9108,10 +9399,14 @@ function spriteBase(g, k){
     const maps = partMaps(dec, RANKS.findIndex(r => r.k === k) >= 6, GENDERS[g].hairZone);
     if (GENDERS[g].slim) slimArms(dec, maps, RANKS.findIndex(r => r.k === k));
     // Average lightness of each part, so a picked color lands on the part's middle shade
-    const sum = new Array(9).fill(0), n = new Array(9).fill(0), d = dec.frames[0].data.data;
-    maps[0].forEach((t, p) => { if (t){ sum[t] += rgbHsl(d[p * 4], d[p * 4 + 1], d[p * 4 + 2])[2]; n[t]++; } });
+    const sum = new Array(9).fill(0), n = new Array(9).fill(0), d = dec.frames[0].data.data, pantsL = [];
+    maps[0].forEach((t, p) => { if (t){ const l = rgbHsl(d[p * 4], d[p * 4 + 1], d[p * 4 + 2])[2]; sum[t] += l; n[t]++; if (t === 5) pantsL.push(l); } });
+    const mean = sum.map((s, i) => n[i] ? s / n[i] : .5);
+    // Pants use their middle shade instead: SS-Rank's are white with a dark knee band, and the band pulled the average
+    // down, so every outfit's pants came out pale grey there. On one-tone pants the two are the same.
+    if (pantsL.length){ pantsL.sort((a, b) => a - b); mean[5] = pantsL[pantsL.length >> 1]; }
     // How far the idle bob has pushed each frame down, so new hair moves with the head
-    return {dec, maps, heads:headOffsets(dec, maps), bodies:bodyOffsets(dec, maps), ext:rowExtents(dec, maps), ramp:hairRampOf(dec, maps[0]), mean:sum.map((s, i) => n[i] ? s / n[i] : .5)};
+    return {dec, maps, heads:headOffsets(dec, maps), bodies:bodyOffsets(dec, maps), ext:rowExtents(dec, maps), ramp:hairRampOf(dec, maps[0]), mean};
   }));
 }
 // One frame with headroom added above, the chosen hairstyle painted in, then recolored

@@ -22,8 +22,8 @@ const levelInfo = xp => {
 const RANKS = [['F', 'Newcomer'], ['E', 'Rookie'], ['D', 'Trainee'], ['C', 'Fighter'], ['B', 'Elite'], ['A', 'Champion'], ['S', 'Legend'], ['SS', 'Mythic'], ['SSS', 'Ascended']]
   .map(([k, t], i) => { const lv = 1 + i * LEVELS_PER_RANK; return {k, t, lv, xp:LEVEL_XP[lv]}; });
 const rankEndLv = i => i < RANKS.length - 1 ? RANKS[i + 1].lv - 1 : MAX_LEVEL;
-const LEVEL = {E:'Beginner', D:'Novice', C:'Intermediate', B:'Advanced', A:'Elite', S:'Master'};
-const XP_MULT = {E:1, D:1.2, C:1.4, B:1.6, A:1.8, S:2};
+const LEVEL = {E:'Beginner', D:'Novice', C:'Intermediate', B:'Advanced', A:'Elite', S:'Master', SS:'Grandmaster', SSS:'Legendary'};
+const XP_MULT = {E:1, D:1.2, C:1.4, B:1.6, A:1.8, S:2, SS:2.2, SSS:2.4};
 const PATHS = [
   {id:'cali',    g:'male', name:'Calisthenics', tag:'Bodyweight mastery',   desc:'From your first push-up to muscle-ups, handstands, and levers. Train anywhere with a bar and the floor.'},
   {id:'power',   g:'male', name:'Powerlifter',  tag:'Squat · Bench · Dead', desc:'Get as strong as possible on the big lifts. Every weight is calculated from your maxes.'},
@@ -57,7 +57,7 @@ const M = (name, n, min, note) => X(name, n, min, 'min', note);
 // Every day opens with a warm-up for its path, then the main work, then that day's accessories (ACC)
 const WARMUP = {
   cali:    () => M('Warm-up', 1, 5, 'Wrist and shoulder circles, scap pulls, 10 easy squats'),
-  power:   () => M('Warm-up', 1, 8, 'Easy bike or row, then empty-bar sets of the first lift'),
+  power:   () => M('Warm-up', 1, 8, 'Easy bike or row, hip and shoulder openers, then build up on the first lift'),
   build:   () => M('Warm-up', 1, 5, 'Easy cardio, then a light set of the first exercise'),
   sprint:  () => M('Dynamic Warm-up', 1, 10, 'Easy jog, leg swings, A-skips, and two build-up runs'),
   athlete: () => M('Dynamic Warm-up', 1, 10, 'Easy jog, leg swings, lunges, and two build-up runs'),
@@ -65,15 +65,36 @@ const WARMUP = {
   glute:   () => M('Warm-up', 1, 6, 'Easy cardio, then glute bridges, band walks, and bodyweight squats'),
   sculpt:  () => M('Warm-up', 1, 5, 'Easy cardio, then a light set of the first exercise'),
   pilates: () => M('Breath and Warm-up', 1, 3, 'Lie on your back, breathe into your ribs, gentle pelvic tilts'),
-  strong:  () => M('Warm-up', 1, 8, 'Easy bike or row, glute bridges, then empty-bar sets of the first lift'),
+  strong:  () => M('Warm-up', 1, 8, 'Easy bike or row, glute bridges, hip openers, then build up on the first lift'),
   run:     () => M('Warm-up', 1, 5, 'Brisk walk, leg swings, and a few skips'),
   sport:   () => M('Dynamic Warm-up', 1, 10, 'Easy jog, leg swings, lunges, mini-band walks, and two build-up runs'),
   home:    () => M('Warm-up', 1, 5, 'March in place, arm and hip circles, then 10 easy squats'),
   custom:  () => M('Warm-up', 1, 5, 'Easy cardio, then loosen up the joints you train today')
 };
+// Some days need a different warm-up than their path's usual one (a leg day on a push-up path, a recovery day,
+// a run on a fight path). [paths, day-name test, warm-up]; the first match wins, else WARMUP[path].
+const WARMUP_DAY = [
+  [['cali'], /^(Leg Day|Lower Body Base)$/, () => M('Warm-up', 1, 5, 'Leg swings, hip circles, ankle rocks, then 10 easy squats and 5 lunges each leg')],
+  [['athlete', 'sport'], /Recovery/, () => M('Warm-up', 1, 5, 'Easy walk or bike, then gentle hip, ankle and shoulder circles')],
+  [['athlete', 'sport'], /Upper/, () => M('Warm-up', 1, 8, 'Easy bike or jumping jacks, arm circles, band pull-aparts, then light sets of the first lift')],
+  [['glute'], /^Upper/, () => M('Warm-up', 1, 6, 'Easy cardio, arm circles, band pull-aparts, then a light set of the first exercise')],
+  [['fighter'], /Roadwork/, () => M('Warm-up', 1, 5, 'Brisk walk, leg swings and a few skips. Start the run easy.')],
+  [['fighter'], /Strength|Upper Power/, () => M('Warm-up', 1, 8, 'Easy rope or bike, hip openers, then light sets of the first lift')],
+  [['run'], /Strength/, () => M('Warm-up', 1, 5, 'Brisk walk, leg swings, glute bridges, then a light set of the first exercise')]
+];
+// A day's warm-up: none added when the day already has its own (the run arcs' easy jog), else the best fit
+function warmFor(path, d){
+  if (d.ex.some(x => /warm-up/i.test(x.name))) return [];
+  const hit = WARMUP_DAY.find(([ps, re]) => ps.includes(path) && re.test(d.name));
+  return [(hit ? hit[2] : WARMUP[path] || WARMUP.custom)()];
+}
 function arc(path, rank, name, blurb, weekNames, dayFn, o = {}){
   const id = `${path}-${rank.toLowerCase()}`, acc = ACC[id] || (() => ({}));
-  const weeks = [0,1,2,3].map(w => { const extra = acc(w); return {days:dayFn(w).map(d => ({...d, ex:[WARMUP[path](), ...d.ex, ...(extra[d.name] || []).map(x => ({...x, acc:true}))]}))}; });
+  const weeks = [0,1,2,3].map(w => { const extra = acc(w); return {days:dayFn(w).map(d => ({...d, ex:[...warmFor(path, d), ...d.ex, ...(extra[d.name] || []).map(x => ({...x, acc:true}))]}))}; });
+  // The boss is the last day of week 4. In arcs whose week 4 is a Recovery Week, that fight would come at recovery
+  // weight, so the boss day keeps its Push Week (week 3) version: the rest of the week stays light.
+  if (weekNames === WN_DELOAD){ const k = weeks[3].days.length - 1, pk = weeks[2].days[k];
+    if (pk && pk.name === weeks[3].days[k].name) weeks[3].days[k] = {...JSON.parse(JSON.stringify(pk)), bossFull:true}; }
   return {id, path, rank, name, blurb, weekNames, weeks, tm:o.tm || 1,
     needsMax:weeks.some(wk => wk.days.some(d => d.ex.some(e => e.lift)))};
 }
@@ -82,11 +103,11 @@ const WN_DELOAD = ['Base Week','Build Week','Push Week','Recovery Week'];
 
 // Bodybuilding: sets and effort scale with rank; compound lifts use % of max.
 const BB_NOTE = ['Leave 3 reps in the tank','Leave 2 reps in the tank','Leave 1–2 reps in the tank','Take the last set close to failure','Take the last set to failure','Last set: drop set. Strip 25% and keep going.'];
-const bbPct = (reps, w) => { const b = reps <= 5 ? .775 : reps <= 6 ? .75 : reps <= 8 ? .70 : reps <= 10 ? .65 : .60; return w < 3 ? b + .025 * w : b - .10; };
+const bbPct = (reps, w) => { const b = reps <= 5 ? .75 : reps <= 6 ? .725 : reps <= 8 ? .675 : reps <= 10 ? .625 : .575; return w < 3 ? b + .025 * w : b - .10; };
 function bb(tier, w, days){
   const sets = [3,3,3,4,4,4][tier] + (w === 2 ? 1 : 0) - (w === 3 ? 1 : 0);
   const note = w === 3 ? "Recovery week: about 80% of last week's weight" : BB_NOTE[tier];
-  return days.map(([name, list]) => ({name, ex:list.map(([n, lift, reps]) => lift ? L(lift, sets, bbPct(reps, w), reps, {name:n}) : P(n, sets, reps, note))}));
+  return days.map(([name, list]) => ({name, ex:list.map(([n, lift, reps, m]) => lift ? L(lift, sets, bbPct(reps, w) * (m || 1), reps, {name:n}) : P(n, sets, reps, note))}));   // m: share of the max for a variation (close-grip bench is about 90% of your bench)
 }
 
 const WAVE = [
@@ -139,7 +160,7 @@ const ACC = {
     'Skill Day': [X('Skin the Cat',3,3,null,'Slow and controlled'), X('Hollow Body Rock',3,20)]
   }),
   'cali-a': w => ({
-    'Push Day':  [X('Ring or Bar Dip',3,12+w), X('Hollow Hold',3,40,'sec')],
+    'Push Day':  [X('Diamond Push-up',3,15), X('Hollow Hold',3,40,'sec')],
     'Pull Day':  [X('Archer Pull-up (each side)',3,3+w), X('Tuck Front Lever Row',3,8), X('Dead Hang',2,45,'sec')],
     'Leg Day':   [X('Single-Leg Calf Raise',4,15+w), CP(3,30), X('Jump Squat',3,10)],
     'Skill Day': [X('Skin the Cat',3,5), X('L-Sit',4,20,'sec')]
@@ -208,7 +229,7 @@ const ACC = {
     'Chest Day':    [P('Pec Deck',3,15), P('Cable Crunch',3,15)],
     'Back Day':     [P('Dumbbell Pullover',3,12), P('Face Pull',3,15)],
     'Leg Day':      [P('Leg Extension',3,15)],
-    'Shoulder Day': [P('Cable Lateral Raise',3,15), X('Hanging Leg Raise',3,12)],
+    'Shoulder Day': [P('Face Pull',3,15), X('Hanging Leg Raise',3,12)],
     'Arm Day':      [P('Preacher Curl',3,12), P('Wrist Curl',2,15)]
   }),
   'build-a': () => ({
@@ -366,13 +387,13 @@ const PROGRAMS = [
   arc('cali','A','Skyline Arc','Muscle-ups, wall handstand push-ups, and advanced lever holds. Elite bodyweight control.', WN_BUILD, w => [
     {name:'Push Day', ex:[X('Wall Handstand Push-up',5,3+w), P('Weighted Dip',4,6), X('Pseudo Planche Push-up',4,6+w), X('Planche Lean',5,15+5*w,'sec')]},
     {name:'Pull Day', ex:[X('Muscle-up',5,2+w), P('Weighted Pull-up',4,5), X('Advanced Tuck Front Lever',5,8+3*w,'sec'), X('Toes-to-Bar',4,10+w)]},
-    {name:'Leg Day', ex:[X('Pistol Squat (each leg)',5,8+w), X('Shrimp Squat (each leg)',4,6+w), X('Nordic Curl',4,3+w), X('Box Jump',5,5)]},
+    {name:'Leg Day', ex:[X('Box Jump',5,5), X('Pistol Squat (each leg)',5,8+w), X('Shrimp Squat (each leg)',4,6+w), X('Nordic Curl',4,3+w)]},
     {name:'Skill Day', ex:[X('Freestanding Handstand',6,20+10*w,'sec'), X('One-Arm Push-up Negative (each side)',4,3+w), X('Tuck Planche',5,6+3*w,'sec'), X('Dragon Flag',4,4+w)]}
   ]),
   arc('cali','S','Weightless Arc','High-volume muscle-ups, freestanding handstand push-up work, and one-arm progressions. Master tier.', WN_BUILD, w => [
     {name:'Push Day', ex:[X('Freestanding Handstand Push-up Negative',5,3+w), X('Ring or Bar Dip',5,15+w), X('One-Arm Push-up (each side)',4,3+w), X('Straddle Planche Lean',5,10+5*w,'sec')]},
     {name:'Pull Day', ex:[X('Muscle-up',6,4+w), X('One-Arm Pull-up Negative (each side)',4,2+w), X('Front Lever',6,5+2*w,'sec','Straddle or full'), X('Front Lever Raise',4,4+w)]},
-    {name:'Leg Day', ex:[X('Pistol Squat (each leg)',5,10+w), P('Weighted Pistol Squat (each leg)',4,5,'Hold a light weight out front'), X('Nordic Curl',5,5+w), X('Depth Jump',5,4)]},
+    {name:'Leg Day', ex:[X('Depth Jump',5,4), X('Pistol Squat (each leg)',5,10+w), P('Weighted Pistol Squat (each leg)',4,5,'Hold a light weight out front'), X('Nordic Curl',5,5+w)]},
     {name:'Skill Day', ex:[X('Freestanding Handstand',6,30+10*w,'sec'), X('Human Flag Progression',5,5+3*w,'sec'), X('Straddle Planche',5,4+2*w,'sec'), X('Dragon Flag',5,6+w)]}
   ]),
 
@@ -442,7 +463,7 @@ const PROGRAMS = [
     ['Back Day', [['Deadlift','deadlift',6],['Pull-up',null,8],['Barbell Row',null,10],['Straight-Arm Pulldown',null,12]]],
     ['Leg Day', [['Back Squat','squat',8],['Leg Press',null,12],['Romanian Deadlift',null,10],['Leg Curl',null,12],['Calf Raise',null,15]]],
     ['Shoulder Day', [['Overhead Press','ohp',8],['Lateral Raise',null,15],['Rear Delt Fly',null,15],['Dumbbell Shrug',null,12]]],
-    ['Arm Day', [['Close-Grip Bench Press','bench',10],['Barbell Curl',null,10],['Skull Crusher',null,12],['Hammer Curl',null,12],['Triceps Pushdown',null,15]]]
+    ['Arm Day', [['Close-Grip Bench Press','bench',10,.9],['Barbell Curl',null,10],['Skull Crusher',null,12],['Hammer Curl',null,12],['Triceps Pushdown',null,15]]]
   ])),
   arc('build','A','Mass Arc','Six days of push, pull, legs, run twice: one heavy round, one high-volume round.', WN_DELOAD, w => bb(4, w, [
     ['Push · Heavy', [['Bench Press','bench',6],['Overhead Press','ohp',8],['Incline Dumbbell Press',null,10],['Lateral Raise',null,15]]],
@@ -458,42 +479,42 @@ const PROGRAMS = [
     ['Shoulders & Arms', [['Overhead Press','ohp',8],['Lateral Raise',null,15],['Barbell Curl',null,10],['Skull Crusher',null,12],['Rear Delt Fly',null,20]]],
     ['Back & Chest', [['Deadlift','deadlift',5],['Barbell Row',null,8],['Dumbbell Bench Press',null,10],['Lat Pulldown',null,12],['Dip',null,12]]],
     ['Hamstrings & Glutes', [['Romanian Deadlift',null,8],['Hip Thrust',null,10],['Leg Curl',null,12],['Back Extension',null,15],['Calf Raise',null,20]]],
-    ['Arms & Delts', [['Close-Grip Bench Press','bench',10],['Hammer Curl',null,12],['Cable Lateral Raise',null,15],['Triceps Pushdown',null,15],['Preacher Curl',null,12]]]
+    ['Arms & Delts', [['Close-Grip Bench Press','bench',10,.9],['Hammer Curl',null,12],['Cable Lateral Raise',null,15],['Triceps Pushdown',null,15],['Preacher Curl',null,12]]]
   ])),
 
   /* ===== Sprinter ===== */
   arc('sprint','E','First Step Arc','Learn to sprint: skips, accelerations, and easy tempo runs. Builds the legs and lungs you need for speed work.', WN_BUILD, w => [
     {name:'Acceleration Basics', ex:[D('A-Skip',3,20), D('B-Skip',3,20), D('Acceleration',4+w,20,'About 80% effort. Walk back to recover.'), X('Plank',3,30,'sec')]},
-    {name:'Tempo Day', ex:[D('Tempo Run',6+w,100,'70% effort. Walk 100 m between reps.'), X('Bodyweight Squat',3,15), X('Glute Bridge',3,15)]},
+    {name:'Tempo Day', ex:[D('Tempo Run (100 m)',6+w,100,'70% effort. Walk 100 m between reps.'), X('Bodyweight Squat',3,15), X('Glute Bridge',3,15)]},
     {name:'Bounce Day', ex:[X('Pogo Hop',3,20), X('Broad Jump',4,3), D('Acceleration',4+w,20,'About 80% effort'), X('Calf Raise',3,20)]}
   ]),
   arc('sprint','D','Acceleration Arc','Own the first 30 meters. Full-effort starts, hill sprints, and jumps.', WN_BUILD, w => [
     {name:'Starts', ex:[X('Wall Drill',4,10,'sec','Lean into a wall and drive your knees'), D('Acceleration',6+w,20,'Full effort. 90 sec rest.'), D('Hill Sprint',4+w,30,'Walk down to recover'), X('Hollow Hold',3,30,'sec')]},
-    {name:'Tempo', ex:[D('Tempo Run',8+w,100,'70% effort'), X('Split Squat (each leg)',3,10), X('Single-Leg Glute Bridge (each leg)',3,10)]},
+    {name:'Tempo', ex:[D('Tempo Run (100 m)',8+w,100,'70% effort'), X('Split Squat (each leg)',3,10), X('Single-Leg Glute Bridge (each leg)',3,10)]},
     {name:'Power', ex:[X('Broad Jump',5,3), D('3-Point Start',5+w,30,'Full effort. 2 min rest.'), P('Goblet Squat',3,8), X('Single-Leg Calf Raise',3,15)]}
   ]),
   arc('sprint','C','Top Speed Arc','Starts, flying sprints, and lifting from your maxes. Learn to hit and hold top speed.', WN_DELOAD, w => { const p = [.70,.72,.75,.60][w]; return [
-    {name:'Acceleration & Squat', ex:[D('3-Point Start',6,30,'2 min rest'), L('squat',4,p,5), X('Box Jump',4,5)]},
-    {name:'Max Velocity', ex:[D('Flying Sprint',4+w,20,'Build up over 20 m, then 20 m all-out. 3 min rest.'), D('Bounding',4,30), L('deadlift',3,p,5), X('Nordic Curl Negative',3,4)]},
-    {name:'Tempo & Durability', ex:[D('Tempo Run',10,100,'70% effort'), X('Pogo Hop',3,20), X('Copenhagen Plank (each side)',3,20,'sec')]}
+    {name:'Acceleration & Squat', ex:[D('3-Point Start',6,30,'2 min rest'), X('Box Jump',4,5), L('squat',4,p,5)]},
+    {name:'Max Velocity', ex:[D('Flying Sprint',[4,5,6,3][w],20,'Build up over 20 m, then 20 m all-out. 3 min rest.'), D('Bounding',4,30), L('deadlift',3,p,5), X('Nordic Curl Negative',3,4)]},
+    {name:'Tempo & Durability', ex:[D('Tempo Run (100 m)',10,100,'70% effort'), X('Pogo Hop',3,20), X('Copenhagen Plank (each side)',3,20,'sec')]}
   ]; }),
   arc('sprint','B','Flying Arc','Four days. Longer flying sprints, 60 m reps, and heavier lifts.', WN_DELOAD, w => { const p = [.75,.78,.82,.65][w]; return [
-    {name:'Acceleration & Lift', ex:[D('Block Start',6,30,'2 min rest'), L('squat',5,p,3), X('Depth Jump',4,4)]},
-    {name:'Max Velocity', ex:[D('Flying Sprint',5+w,30,'Build up 20 m, then 30 m all-out. Full rest.'), D('Bounding',5,40)]},
-    {name:'Speed Endurance', ex:[D('Sprint',4+w,60,'95% effort. 4 min rest.'), X('Hurdle Hop',4,5), X('Hanging Leg Raise',3,12)]},
+    {name:'Acceleration & Lift', ex:[D('Block Start',6,30,'2 min rest'), X('Depth Jump',4,4), L('squat',5,p,3)]},
+    {name:'Max Velocity', ex:[D('Flying Sprint',[5,6,7,4][w],30,'Build up 20 m, then 30 m all-out. Full rest.'), D('Bounding',5,40)]},
+    {name:'Speed Endurance', ex:[D('Sprint',[4,5,6,3][w],60,'95% effort. 4 min rest.'), X('Hurdle Hop',4,5), X('Hanging Leg Raise',3,12)]},
     {name:'Power & Lift', ex:[X('Broad Jump',5,3), L('deadlift',4,p,3), P('Single-Leg RDL (each leg)',3,8), X('Nordic Curl Negative',3,5)]}
   ]; }),
   arc('sprint','A','Speed Endurance Arc','Hold top speed longer. 80 m and 150 m reps plus heavy lifting with rep-outs.', WN_DELOAD, w => { const p = [.80,.83,.86,.68][w]; return [
-    {name:'Acceleration & Squat', ex:[D('Block Start',8,30), L('squat',5,p,3,{amrap:w<3}), X('Depth Jump',5,4)]},
-    {name:'Max Velocity', ex:[D('Flying Sprint',6,30,'Full rest'), D('Sprint',3+w,80,'95%. 5 min rest.'), D('Bounding',5,50)]},
-    {name:'Special Endurance', ex:[D('Sprint',w > 1 ? 4 : 3,150,'90%. Walk 8–10 min between reps.'), X('Core Circuit',3,60,'sec')]},
-    {name:'Power & Lift', ex:[X('Box Jump',5,3), L('deadlift',4,p,3), L('bench',3,.75,5), X('Nordic Curl',4,4)]}
+    {name:'Acceleration & Squat', ex:[D('Block Start',8,30), X('Depth Jump',5,4), L('squat',5,p,3,{amrap:w<3})]},
+    {name:'Max Velocity', ex:[D('Flying Sprint',6,30,'Full rest'), D('Sprint',[3,4,5,2][w],80,'95%. 5 min rest.'), D('Bounding',5,50)]},
+    {name:'Special Endurance', ex:[D('Sprint',[3,3,4,2][w],150,'90%. Walk 8–10 min between reps.'), X('Core Circuit',3,60,'sec')]},
+    {name:'Power & Lift', ex:[X('Box Jump',5,3), L('deadlift',4,p,3), L('bench',3,[.72,.75,.78,.62][w],5), X('Nordic Curl',4,4)]}
   ]; }),
   arc('sprint','S','Lightning Arc','Contrast training, 40 m flys, and 120 m speed endurance. Master-level speed.', WN_DELOAD, w => { const p = [.82,.86,.90,.70][w]; return [
-    {name:'Contrast Power', ex:[L('squat',4,p,2,{note:'Superset each set with 3 broad jumps'}), X('Broad Jump',4,3), D('Block Start',6,40)]},
-    {name:'Top Speed', ex:[D('Flying Sprint',5+w,40,'Full rest, 5+ min'), D('Wicket Run',4,50,'Use mini hurdles or cones')]},
-    {name:'Speed Endurance', ex:[D('Sprint',4,120,'95%. 6–8 min rest.'), D('Sprint',2,150,'90%')]},
-    {name:'Strength', ex:[L('deadlift',4,p,2), P('Hip Thrust',4,6), X('Depth Jump',5,5), X('Nordic Curl',4,5)]}
+    {name:'Contrast Power', ex:[D('Block Start',6,40), L('squat',4,p,2,{note:'Superset each set with 3 broad jumps'}), X('Broad Jump',4,3)]},
+    {name:'Top Speed', ex:[D('Flying Sprint',[5,6,7,4][w],40,'Full rest, 5+ min'), D('Wicket Run',4,50,'Use mini hurdles or cones')]},
+    {name:'Speed Endurance', ex:[D('120 m Sprint',4,120,'95%. 6–8 min rest.'), D('150 m Sprint',2,150,'90%')]},
+    {name:'Strength', ex:[X('Depth Jump',5,5), L('deadlift',4,p,2), P('Hip Thrust',4,6), X('Nordic Curl',4,5)]}
   ]; }),
 
   /* ===== Athlete ===== */
@@ -503,34 +524,34 @@ const PROGRAMS = [
     {name:'Conditioning', ex:[Y('Pro Agility (5-10-5)',4+w,20,'Rest 60 sec'), X('Burpee',3,8+w), X('Mountain Climber (each leg)',3,15)]}
   ]),
   arc('athlete','D','Two-a-Day Arc','Your first real off-season: dumbbell strength, box jumps, sprints, and agility.', WN_BUILD, w => [
-    {name:'Lower Body', ex:[P('Goblet Squat',4,8), X('Box Jump',4,5), P('Dumbbell RDL',3,10), Y('Sprint',6+w,20,'Full effort')]},
+    {name:'Lower Body', ex:[X('Box Jump',4,5), Y('Sprint',6+w,20,'Full effort'), P('Goblet Squat',4,8), P('Dumbbell RDL',3,10)]},
     {name:'Upper Body', ex:[X('Push-up',4,12+w), X('Pull-up',4,5+w,null,'Use a band if needed'), P('Dumbbell Bench Press',3,10), X('Med Ball Slam',3,10)]},
     {name:'Agility & Conditioning', ex:[X('Agility Ladder',4,20,'sec'), Y('Pro Agility (5-10-5)',5+w,20), Y('110-Yard Run',3+w,110,'Run it in about 18 sec. 45 sec rest.')]}
   ]),
   arc('athlete','C','Combine Arc','Four days aimed at combine-style tests: 40, pro agility, 3-cone, plus squat and bench from your maxes.', WN_DELOAD, w => { const p = [.70,.725,.75,.60][w]; return [
-    {name:'Lower Power', ex:[L('squat',4,p,5), X('Box Jump',4,4), P('Romanian Deadlift',3,8), X('Hanging Knee Raise',3,12)]},
+    {name:'Lower Power', ex:[X('Box Jump',4,4), L('squat',4,p,5), P('Romanian Deadlift',3,8), X('Hanging Knee Raise',3,12)]},
     {name:'Upper Power', ex:[L('bench',4,p,5), X('Pull-up',4,6+w), P('Dumbbell Row',3,10), X('Med Ball Chest Pass',3,8)]},
     {name:'Speed & Agility', ex:[Y('40-Yard Dash',4,40,'Full effort. 3 min rest.'), Y('Pro Agility (5-10-5)',4,20), X('3-Cone Drill',4,1,null,'Full effort. 2 min rest.')]},
-    {name:'Conditioning', ex:[Y('110-Yard Run',4+w,110,'45 sec rest'), X('Burpee',3,10), X('Plank',3,45,'sec')]}
+    {name:'Conditioning', ex:[Y('110-Yard Run',[4,5,6,3][w],110,'45 sec rest'), X('Burpee',3,10), X('Plank',3,45,'sec')]}
   ]; }),
   arc('athlete','B','Explosive Arc','Cleans, heavy triples, and short sprints. Turn strength into power.', WN_DELOAD, w => { const p = [.75,.78,.82,.65][w]; return [
-    {name:'Lower Power', ex:[L('clean',5,p - .05,3,{name:'Hang Clean',note:'From your power clean max. Fast and crisp; stop the set if form breaks.'}), L('squat',5,p,3), X('Depth Jump',4,4)]},
+    {name:'Lower Power', ex:[L('clean',5,p - .05,3,{name:'Hang Clean',note:'From your power clean max. Fast and crisp; stop the set if form breaks.'}), X('Depth Jump',4,4), L('squat',5,p,3)]},
     {name:'Upper Power', ex:[L('bench',5,p,3), P('Push Press',4,5), P('Weighted Pull-up',4,5), X('Plyo Push-up',3,6)]},
-    {name:'Speed', ex:[Y('Sprint',6,10,'From a stance. Full rest.'), Y('Flying Sprint',4+w,20), Y('Pro Agility (5-10-5)',5,20)]},
-    {name:'Strength & Conditioning', ex:[L('deadlift',4,p,3), P('Walking Lunge (each leg)',3,8), Y('110-Yard Run',5+w,110,'45 sec rest')]}
+    {name:'Speed', ex:[Y('Sprint',6,10,'From a stance. Full rest.'), Y('Flying Sprint',[4,5,6,3][w],20), Y('Pro Agility (5-10-5)',5,20)]},
+    {name:'Strength & Conditioning', ex:[L('deadlift',4,p,3), P('Walking Lunge (each leg)',3,8), Y('110-Yard Run',[5,6,7,4][w],110,'45 sec rest')]}
   ]; }),
   arc('athlete','A','Game Speed Arc','Contrast lifting, reaction starts, and game-pace conditioning. In-shape and explosive at the same time.', WN_DELOAD, w => { const p = [.80,.83,.86,.68][w]; return [
-    {name:'Contrast Lower', ex:[L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3), L('clean',5,p - .05,2,{name:'Hang Clean',note:'From your power clean max'})]},
+    {name:'Contrast Lower', ex:[L('clean',5,p - .05,2,{name:'Hang Clean',note:'From your power clean max'}), L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3)]},
     {name:'Contrast Upper', ex:[L('bench',4,p,3,{amrap:w<3}), X('Med Ball Chest Throw',4,4), P('Weighted Pull-up',4,5)]},
     {name:'Game Speed', ex:[Y('Reaction Start',8,10,'Go on a clap or a partner call'), Y('Flying Sprint',5,30), X('Mirror Drill',6,10,'sec'), Y('Pro Agility (5-10-5)',4,20)]},
-    {name:'Conditioning', ex:[L('deadlift',3,p,3), Y('110-Yard Run',6+w,110,'Hit each in 15–16 sec'), X('Ab Wheel Rollout',3,10)]}
+    {name:'Conditioning', ex:[P('Single-Leg RDL (each leg)',3,6), Y('110-Yard Run',[6,7,8,5][w],110,'Hit each in 15–16 sec'), X('Ab Wheel Rollout',3,10)]}
   ]; }),
   arc('athlete','S','All-Pro Arc','Five days: power cleans, heavy doubles, top-end speed, and pro-level conditioning, plus a recovery day.', WN_DELOAD, w => { const p = [.82,.86,.90,.70][w]; return [
-    {name:'Lower Power', ex:[L('clean',5,p - .02,2,{note:'Explode from the floor; catch it high'}), L('squat',5,p,2,{amrap:w<3}), X('Depth Jump',5,3)]},
-    {name:'Upper Power', ex:[L('bench',5,p,2,{amrap:w<3}), P('Push Press',4,3), P('Weighted Pull-up',4,4), X('Plyo Push-up',4,5)]},
+    {name:'Lower Power', ex:[L('clean',5,p - .02,2,{note:'Explode from the floor; catch it high'}), X('Depth Jump',5,3), L('squat',5,p,2,{amrap:w<3})]},
+    {name:'Upper Power', ex:[X('Plyo Push-up',4,5), L('bench',5,p,2,{amrap:w<3}), P('Push Press',4,3), P('Weighted Pull-up',4,4)]},
     {name:'Speed', ex:[Y('Sprint',8,10,'From a stance or resisted'), Y('Flying Sprint',6,30), Y('Pro Agility (5-10-5)',5,20), X('3-Cone Drill',4,1)]},
-    {name:'Conditioning', ex:[L('deadlift',3,p,2), Y('110-Yard Run',8+w,110,'Hit each in 15 sec'), X('Ab Wheel Rollout',4,12)]},
-    {name:'Recovery & Movement', ex:[D('Tempo Run',8,100,'60–70% effort'), M('Mobility Flow',1,10), X('Single-Leg Balance Reach (each side)',3,8)]}
+    {name:'Conditioning', ex:[P('Kettlebell Swing',3,10,'Snap the hips, then go run'), Y('110-Yard Run',[8,9,10,6][w],110,'Hit each in 15 sec'), X('Ab Wheel Rollout',4,12)]},
+    {name:'Recovery & Movement', ex:[D('Tempo Run (100 m)',8,100,'60–70% effort'), M('Mobility Flow',1,10), X('Single-Leg Balance Reach (each side)',3,8)]}
   ]; }),
 
   /* ===== Fighter ===== */
@@ -547,28 +568,28 @@ const PROGRAMS = [
   arc('fighter','C','Sparring Camp Arc','Bag rounds, strength from your maxes, roadwork, and fight conditioning. Four days.', WN_DELOAD, w => { const p = [.70,.72,.75,.60][w]; return [
     {name:'Bag Day', ex:[M('Jump Rope',3,3), M('Heavy Bag',5+w,3,'1 min rest. Last 30 sec of each round all-out.'), X('Sprawl',4,10), X('Hollow Hold',3,30,'sec')]},
     {name:'Strength', ex:[L('squat',3,p,5), L('deadlift',3,p,3), X('Pull-up',4,6+w), P('Landmine Rotation (each side)',3,8)]},
-    {name:'Roadwork', ex:[M('Roadwork Run',1,25+5*w), M('Sprint Intervals (30 on / 30 off)',1,10,'Stay sharp on every on-interval')]},
+    {name:'Roadwork', ex:[M('Roadwork Run',1,[25,30,35,20][w]), M('Sprint Intervals (30 on / 30 off)',1,10,'Stay sharp on every on-interval')]},
     {name:'Fight Conditioning', ex:[M('Shadowboxing',4,3), X('Burpee',5,10), X('Med Ball Slam',4,12), X('Russian Twist (each side)',3,20)]}
   ]; }),
   arc('fighter','B','Title Shot Arc','More rounds, heavier lifts, hill sprints, and rotational power.', WN_DELOAD, w => { const p = [.75,.78,.80,.65][w]; return [
-    {name:'Bag Rounds', ex:[M('Jump Rope',3,3), M('Heavy Bag',6+w,3,'3-punch combos, move between them'), X('Plyo Push-up',4,6)]},
-    {name:'Strength & Power', ex:[L('squat',4,p,4), L('bench',4,p,5), X('Box Jump',4,5), P('Weighted Pull-up',4,5)]},
-    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,30), D('Hill Sprint',8+w,30,'Walk down to recover')]},
+    {name:'Bag Rounds', ex:[M('Jump Rope',3,3), M('Heavy Bag',[6,7,8,5][w],3,'3-punch combos, move between them'), X('Plyo Push-up',4,6)]},
+    {name:'Strength & Power', ex:[X('Box Jump',4,5), L('squat',4,p,4), L('bench',4,p,5), P('Weighted Pull-up',4,5)]},
+    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,30), D('Hill Sprint',[8,9,10,6][w],30,'Walk down to recover')]},
     {name:'Fight Conditioning', ex:[M('Shadowboxing',5,3,'Round 1 with light dumbbells'), X('Burpee',5,12), X('Med Ball Rotational Throw (each side)',4,8), X('Ab Wheel Rollout',3,10)]}
   ]; }),
   arc('fighter','A','Championship Arc','Five days. Eight-plus bag rounds, Tabata finishers, and heavy strength work.', WN_DELOAD, w => { const p = [.78,.82,.85,.68][w]; return [
-    {name:'Bag Rounds', ex:[M('Jump Rope',3,3), M('Heavy Bag',8+w,3,'Fight pace. 1 min rest.'), X('Plyo Push-up',4,8)]},
+    {name:'Bag Rounds', ex:[M('Jump Rope',3,3), M('Heavy Bag',[8,9,10,6][w],3,'Fight pace. 1 min rest.'), X('Plyo Push-up',4,8)]},
     {name:'Lower Strength', ex:[L('squat',4,p,3), L('deadlift',3,p,3), P('Weighted Pull-up',4,5)]},
-    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,35+5*w), D('Hill Sprint',10,40)]},
+    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,[35,40,45,30][w]), D('Hill Sprint',10,40)]},
     {name:'Fight Conditioning', ex:[M('Shadowboxing',6,3), M('Tabata Burpees (20 on / 10 off)',2,4), X('Med Ball Rotational Throw (each side)',4,10)]},
-    {name:'Upper Power', ex:[L('bench',4,p,4), X('Clap Push-up',4,6), P('Landmine Press (each arm)',3,8), X('Hanging Leg Raise',4,12)]}
+    {name:'Upper Power', ex:[X('Clap Push-up',4,6), L('bench',4,p,4), P('Landmine Press (each arm)',3,8), X('Hanging Leg Raise',4,12)]}
   ]; }),
   arc('fighter','S','Undisputed Arc','Championship rounds, heavy doubles, and the hardest conditioning in the app. Master tier.', WN_DELOAD, w => { const p = [.80,.84,.88,.70][w]; return [
     {name:'Bag Rounds', ex:[M('Jump Rope',3,3), M('Heavy Bag',[10,11,12,8][w],3,'Championship pace. 1 min rest.'), X('Plyo Push-up',5,8)]},
     {name:'Lower Strength', ex:[L('squat',5,p,2,{amrap:w<3}), L('deadlift',3,p,2), P('Weighted Pull-up',5,4)]},
-    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,40), D('Hill Sprint',12,40)]},
-    {name:'Fight Conditioning', ex:[M('Shadowboxing',8,3,'Championship rounds'), M('Tabata Burpees (20 on / 10 off)',2,4), X('Med Ball Rotational Throw (each side)',5,10)]},
-    {name:'Upper Power', ex:[L('bench',5,p,3,{amrap:w<3}), X('Depth Jump',5,4), X('Clap Push-up',5,8), X('Dragon Flag Negative',4,5)]}
+    {name:'Roadwork & Hills', ex:[M('Roadwork Run',1,[40,40,45,30][w]), D('Hill Sprint',[12,12,12,8][w],40)]},
+    {name:'Fight Conditioning', ex:[M('Shadowboxing',[8,8,8,5][w],3,'Championship rounds'), M('Tabata Burpees (20 on / 10 off)',2,4), X('Med Ball Rotational Throw (each side)',5,10)]},
+    {name:'Upper Power', ex:[X('Med Ball Chest Throw',5,4,null,'Explosive, from the chest'), X('Clap Push-up',5,8), L('bench',5,p,3,{amrap:w<3}), X('Dragon Flag Negative',4,5)]}
   ]; })
 ];
 
@@ -666,7 +687,9 @@ function sportArc(sp, season){ const [, sname, rank] = SEASONS.find(s => s[0] ==
       {name:'Strength Upkeep', ex:[spLift(B.lower, 3, p, 3), spLift(B.push, 3, p, 3), spLift(B.pull, 3, p, 6), k.prehab[0], B.core[0]]},
       {name:'Power Primer', ex:[spLift(B.power, 3, p, pwReps(B, 2)), cut(k.power[0], 3), cut(k.speed[0], 4), cut(k.agility[0], 3), k.skill[0]]},
       {name:'Recovery', ex:[M('Mobility Flow', 1, 10, 'Hips, ankles, T-spine, shoulders'), M('Easy Bike or Walk', 1, 15, 'Conversation pace'), X('Foam Roll', 1, 5, 'min'), cut(k.prehab[1], 2), X('Breathing Reset', 1, 3, 'min', 'Slow nose breaths, long exhales')]}]; };
-  const weeks = [0, 1, 2, 3].map(w => ({days:day(w).map(d => ({...d, ex:[WARMUP.athlete(), ...d.ex.map(e => JSON.parse(JSON.stringify(e)))]}))}));   // every exercise its own copy
+  const weeks = [0, 1, 2, 3].map(w => ({days:day(w).map(d => ({...d, ex:[...warmFor('sport', d), ...d.ex.map(e => JSON.parse(JSON.stringify(e)))]}))}));   // every exercise its own copy
+  if (wn === WN_DELOAD){ const k = weeks[3].days.length - 1, pk = weeks[2].days[k];   // the boss day keeps its Push Week version (see arc())
+    if (pk && pk.name === weeks[3].days[k].name) weeks[3].days[k] = {...JSON.parse(JSON.stringify(pk)), bossFull:true}; }
   const blurb = {off:`Build the base: strength from your maxes, power and ${sp.name.toLowerCase()} skill work. 4 days.`, pre:`Turn strength into game speed: power, sprints, agility and ${sp.name.toLowerCase()}-specific conditioning. 4 days.`,
     in:'Stay strong without dead legs: short strength upkeep, a power primer and a recovery day around your games. 3 days.'}[season];
   return {id:`sp-${sp.id}-${season}`, path:'athlete', sport:sp.id, season, rank, name:`${sp.name} ${sname}`, blurb, weekNames:wn, weeks, tm:1, needsMax:true}; }
@@ -939,14 +962,14 @@ PROGRAMS.push(
   arc('sculpt','A','Sculptor Arc','Five heavier days. More weight, more control, and a body that looks as strong as it is.', WN_DELOAD, w => bb(4, w, [
     ['Back & Shoulders', [['Assisted Pull-up',null,8],['Overhead Press','ohp',8],['Cable Lateral Raise',null,15],['Chest-Supported Row',null,10]]],
     ['Glutes', [['Barbell Hip Thrust',null,8],['Bulgarian Split Squat (each leg)',null,8],['Cable Kickback (each leg)',null,15],['Hip Abduction Machine',null,20]]],
-    ['Arms & Abs', [['Barbell Curl',null,10],['Close-Grip Bench Press','bench',10],['Hammer Curl',null,12],['Cable Crunch',null,15]]],
+    ['Arms & Abs', [['Barbell Curl',null,10],['Close-Grip Bench Press','bench',10,.9],['Hammer Curl',null,12],['Cable Crunch',null,15]]],
     ['Legs', [['Back Squat','squat',6],['Romanian Deadlift',null,8],['Leg Press',null,12],['Leg Curl',null,12]]],
     ['Full Body Burn', [['Dumbbell Thruster',null,12],['Renegade Row (each side)',null,10],['Kettlebell Swing',null,20],['Dumbbell Reverse Lunge (each leg)',null,12]]]
   ])),
   arc('sculpt','S','Marble Arc','Six days with drop sets and pairing splits. Stage-level shape for experienced lifters.', WN_DELOAD, w => bb(5, w, [
     ['Back & Shoulders', [['Pull-up',null,6],['Overhead Press','ohp',6],['Cable Lateral Raise',null,15],['Chest-Supported Row',null,10]]],
     ['Glutes', [['Barbell Hip Thrust',null,6],['Deficit Bulgarian Split Squat (each leg)',null,8],['Cable Kickback (each leg)',null,15],['Hip Abduction Machine',null,25]]],
-    ['Arms & Abs', [['Barbell Curl',null,10],['Close-Grip Bench Press','bench',8],['Overhead Triceps Extension',null,12],['Cable Crunch',null,15]]],
+    ['Arms & Abs', [['Barbell Curl',null,10],['Close-Grip Bench Press','bench',8,.9],['Overhead Triceps Extension',null,12],['Cable Crunch',null,15]]],
     ['Legs', [['Back Squat','squat',6],['Hack Squat',null,10],['Romanian Deadlift',null,8],['Leg Extension',null,15]]],
     ['Upper Pump', [['Incline Dumbbell Press',null,12],['Lat Pulldown',null,12],['Rear Delt Fly',null,20],['Lateral Raise',null,20]]],
     ['Lower Pump', [['Banded Hip Thrust',null,20],['Walking Lunge (each leg)',null,15],['Leg Curl',null,15],['Hip Abduction Machine',null,30]]]
@@ -1044,7 +1067,7 @@ PROGRAMS.push(
       {name:'Squat Day', ex:[main('squat', WAVE[w]), ...v('squat'), P('Bulgarian Split Squat (each leg)',3,8)]},
       {name:'Bench Day', ex:[main('bench', WAVE[w]), ...v('bench'), P('Dumbbell Row',3,10), P('Assisted Pull-up',3,8)]},
       {name:'Deadlift Day', ex:[main('deadlift', WAVE[w]), ...v('deadlift'), P('Romanian Deadlift',3,8)]},
-      {name:'Thrust & Press Day', ex:[P('Barbell Hip Thrust',4,[8,6,5,8][w],'Heavy. Pause at the top.'), main('ohp', WAVE[w]), P('Lat Pulldown',3,10)]}
+      {name:'Thrust & Press Day', ex:[P('Barbell Hip Thrust',w === 3 ? 3 : 4,[8,6,5,8][w],w === 3 ? 'Recovery week: lighter, smooth reps' : 'Heavy. Pause at the top.'), main('ohp', WAVE[w]), P('Lat Pulldown',3,10)]}
     ];
   }, {tm:.9}),
   arc('strong','B','Steel Wave Arc','Heavy triples on one lift and volume on another, four days a week. Heavy days end with a rep-out.', ['Wave 1','Wave 2','Wave 3','Recovery Week'], w => {
@@ -1053,7 +1076,7 @@ PROGRAMS.push(
       {name:'Heavy Squat', ex:[L('squat',5,h,3,{amrap:am}), L('bench',4,v,8,{name:'Bench Press · Volume'}), P('Walking Lunge (each leg)',3,10)]},
       {name:'Heavy Pull', ex:[L('deadlift',4,h,3,{amrap:am}), L('ohp',4,v+.05,6,{name:'Overhead Press · Volume'}), P('Assisted Pull-up',4,6)]},
       {name:'Heavy Bench', ex:[L('bench',5,h,3,{amrap:am}), L('squat',4,v+.05,6,{name:'Back Squat · Volume'}), P('Dumbbell Row',4,10)]},
-      {name:'Glutes & Speed', ex:[P('Barbell Hip Thrust',4,6,'Heavy. Pause at the top.'), L('deadlift',6,v,2,{name:'Speed Deadlift',note:'Move it fast. 60 sec rest.'}), X('Back Extension',3,12)]}
+      {name:'Glutes & Speed', ex:[L('deadlift',6,v,2,{name:'Speed Deadlift',note:'Move it fast. 60 sec rest.'}), P('Barbell Hip Thrust',4,6,'Heavy. Pause at the top.'), X('Back Extension',3,12)]}
     ];
   }),
   arc('strong','A','Valkyrie Arc','Three heavy days, each with a main lift, a secondary lift, and heavy glute work. Sets of 5 climb to near-max singles.', ['Volume Week','Build Week','Intensity Week','Peak Week'], w => [
@@ -1082,29 +1105,29 @@ PROGRAMS.push(
   ]; }),
   arc('run','C','5K Arc','Easy runs, 400 m repeats, a long run, and strength for runners. Run a full 5K and start getting faster.', WN_DELOAD, w => [
     {name:'Easy Run', ex:[M('Easy Run',1,[25,28,30,22][w],'Conversational pace')]},
-    {name:'Intervals', ex:[M('Easy Jog Warm-up',1,8), D('400 m Repeat',[5,6,7,4][w],400,'5K effort. Walk 90 sec between.'), M('Easy Jog Cool-down',1,5)]},
+    {name:'Intervals', ex:[M('Easy Jog Warm-up',1,8,'Easy jog, leg swings, then 3 relaxed strides'), D('400 m Repeat',[5,6,7,4][w],400,'5K effort. Walk 90 sec between.'), M('Easy Jog Cool-down',1,5)]},
     {name:'Long Run', ex:[M('Long Run',1,[35,40,45,30][w],'Slow and steady. Distance, not speed.')]},
     {name:'Run Strength', ex:[P('Goblet Squat',3,10), P('Dumbbell Romanian Deadlift',3,10), X('Step-up (each leg)',3,10), X('Single-Leg Glute Bridge (each leg)',3,10)]}
   ]),
   arc('run','B','Tempo Arc','Tempo runs and hill repeats teach you to run hard and stay relaxed. Four days.', WN_DELOAD, w => [
-    {name:'Tempo Run', ex:[M('Easy Jog Warm-up',1,10), M('Tempo Run',1,[15,18,20,12][w],'Comfortably hard: a few words at a time'), M('Easy Jog Cool-down',1,5)]},
-    {name:'Hill Repeats', ex:[M('Easy Jog Warm-up',1,10), D('Hill Repeat',[6,7,8,5][w],60,'Strong effort up, jog down'), X('Glute Bridge',3,15)]},
+    {name:'Tempo Run', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), M('Tempo Run',1,[15,18,20,12][w],'Comfortably hard: a few words at a time'), M('Easy Jog Cool-down',1,5)]},
+    {name:'Hill Repeats', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), D('Hill Repeat',[6,7,8,5][w],60,'Strong effort up, jog down'), X('Glute Bridge',3,15)]},
     {name:'Easy Run', ex:[M('Easy Run',1,[30,30,35,25][w]), X('Reverse Lunge (each leg)',3,10)]},
     {name:'Long Run', ex:[M('Long Run',1,[45,50,55,40][w],'Easy pace the whole way')]}
   ]),
   arc('run','A','10K Arc','Kilometer repeats, tempo, and long runs up to an hour plus. Race a 10K at the end of it.', WN_DELOAD, w => [
-    {name:'Kilometer Repeats', ex:[M('Easy Jog Warm-up',1,10), D('1 km Repeat',[4,5,5,3][w],1000,'10K effort. Jog 2 min between.'), M('Easy Jog Cool-down',1,5)]},
-    {name:'Tempo Run', ex:[M('Easy Jog Warm-up',1,10), M('Tempo Run',1,[20,22,25,15][w]), M('Easy Jog Cool-down',1,5)]},
+    {name:'Kilometer Repeats', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), D('1 km Repeat',[4,5,5,3][w],1000,'10K effort. Jog 2 min between.'), M('Easy Jog Cool-down',1,5)]},
+    {name:'Tempo Run', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), M('Tempo Run',1,[20,22,25,15][w]), M('Easy Jog Cool-down',1,5)]},
     {name:'Easy Run', ex:[M('Easy Run',1,35)]},
     {name:'Long Run', ex:[M('Long Run',1,[60,65,70,50][w],'Easy pace. Bring water.')]},
     {name:'Run Strength', ex:[P('Bulgarian Split Squat (each leg)',3,8), P('Romanian Deadlift',3,8), X('Single-Leg Calf Raise',3,15), X('Nordic Curl Negative',3,3)]}
   ]),
   arc('run','S','Distance Queen Arc','Five days built for a half marathon: race-pace runs, intervals, and long runs up to 100 minutes. Master tier.', WN_DELOAD, w => [
-    {name:'Intervals', ex:[M('Easy Jog Warm-up',1,10), D('800 m Repeat',[6,7,8,4][w],800,'5K to 10K effort. Jog 90 sec between.'), M('Easy Jog Cool-down',1,8)]},
-    {name:'Race Pace', ex:[M('Easy Jog Warm-up',1,10), M('Half-Marathon Pace Run',1,[30,35,40,20][w]), M('Easy Jog Cool-down',1,5)]},
+    {name:'Intervals', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), D('800 m Repeat',[6,7,8,4][w],800,'5K to 10K effort. Jog 90 sec between.'), M('Easy Jog Cool-down',1,8)]},
+    {name:'Race Pace', ex:[M('Easy Jog Warm-up',1,10,'Easy jog, leg swings, then 3 relaxed strides'), M('Half-Marathon Pace Run',1,[30,35,40,20][w]), M('Easy Jog Cool-down',1,5)]},
     {name:'Easy Run', ex:[M('Easy Run',1,40)]},
     {name:'Long Run', ex:[M('Long Run',1,[80,90,100,60][w],'Easy pace. Practice fueling past 60 minutes.')]},
-    {name:'Run Strength', ex:[P('Bulgarian Split Squat (each leg)',3,8), P('Single-Leg RDL (each leg)',3,8), X('Nordic Curl',3,4), X('Box Jump',3,5)]}
+    {name:'Run Strength', ex:[X('Box Jump',3,5), P('Bulgarian Split Squat (each leg)',3,8), P('Single-Leg RDL (each leg)',3,8), X('Nordic Curl',3,4)]}
   ]),
 
   /* ===== Athlete (hers) ===== */
@@ -1114,36 +1137,82 @@ PROGRAMS.push(
     {name:'Conditioning', ex:[Y('Pro Agility (5-10-5)',4+w,20,'Rest 60 sec'), X('Burpee',3,8), X('Mountain Climber (each leg)',3,15)]}
   ]),
   arc('sport','D','Varsity Arc','Dumbbell strength, box jumps, sprints, and cutting drills. Your first real off-season.', WN_BUILD, w => [
-    {name:'Lower Body', ex:[P('Goblet Squat',4,8), X('Box Jump',4,4,null,'Step down, don\'t jump down'), P('Dumbbell RDL',3,10), Y('Sprint',6+w,20,'Full effort')]},
+    {name:'Lower Body', ex:[X('Box Jump',4,4,null,'Step down, don\'t jump down'), Y('Sprint',6+w,20,'Full effort'), P('Goblet Squat',4,8), P('Dumbbell RDL',3,10)]},
     {name:'Upper Body', ex:[X('Push-up',4,8+w), P('Assisted Pull-up',4,6), P('Dumbbell Shoulder Press',3,10), X('Med Ball Slam',3,10)]},
     {name:'Agility & Conditioning', ex:[X('Agility Ladder',4,20,'sec'), X('Deceleration Drill',4,4,null,'Sprint 10 yd, stop in 3 steps, hips low'), Y('Pro Agility (5-10-5)',5,20), Y('Shuttle Run',3+w,60)]}
   ]),
   arc('sport','C','Court & Field Arc','Squat and bench from your maxes, plyometrics, and game-style agility. Four days.', WN_DELOAD, w => { const p = [.70,.725,.75,.60][w]; return [
-    {name:'Lower Power', ex:[L('squat',4,p,5), X('Box Jump',4,4), P('Romanian Deadlift',3,8)]},
+    {name:'Lower Power', ex:[X('Box Jump',4,4), L('squat',4,p,5), P('Romanian Deadlift',3,8)]},
     {name:'Upper Power', ex:[L('bench',4,p,6), P('Assisted Pull-up',4,6), P('Dumbbell Row',3,10), X('Med Ball Chest Pass',3,8)]},
     {name:'Speed & Agility', ex:[Y('Sprint',5,20,'From a split stance'), X('Lateral Bound (each side)',3,5,null,'Stick each landing'), X('Deceleration Drill',4,4), Y('Pro Agility (5-10-5)',4,20)]},
-    {name:'Conditioning', ex:[Y('Shuttle Run',4+w,60,'45 sec rest'), X('Burpee',3,10), PS('Plank',3,45)]}
+    {name:'Conditioning', ex:[Y('Shuttle Run',[4,5,6,3][w],60,'45 sec rest'), X('Burpee',3,10), PS('Plank',3,45)]}
   ]; }),
   arc('sport','B','Vertical Arc','Jump higher: approach jumps, depth jumps, hang cleans, and heavy squats. Built for volleyball and basketball.', WN_DELOAD, w => { const p = [.75,.78,.82,.65][w]; return [
-    {name:'Jump Power', ex:[X('Approach Jump',5,3,null,'Full approach, max height, land on two feet'), L('squat',5,p,3), X('Depth Jump',4,4)]},
+    {name:'Jump Power', ex:[X('Approach Jump',5,3,null,'Full approach, max height, land on two feet'), X('Depth Jump',4,4), L('squat',5,p,3)]},
     {name:'Upper Power', ex:[L('bench',4,p,5), P('Push Press',4,5), P('Pull-up',4,5,'Use a band if needed'), X('Med Ball Overhead Throw',3,6)]},
     {name:'Speed & Cuts', ex:[Y('Sprint',6,10,'From a stance'), X('Lateral Bound (each side)',4,4), X('Deceleration Drill',5,4), Y('Pro Agility (5-10-5)',4,20)]},
     {name:'Strength', ex:[L('clean',4,p - .05,3,{name:'Hang Clean',note:'From your power clean max. Fast and crisp.'}), L('deadlift',3,p,3), P('Bulgarian Split Squat (each leg)',3,8)]}
   ]; }),
   arc('sport','A','Game Day Arc','Contrast lifting, reaction starts, and game-pace conditioning. Explosive and in shape at the same time.', WN_DELOAD, w => { const p = [.80,.83,.86,.68][w]; return [
-    {name:'Contrast Lower', ex:[L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3), L('clean',4,p - .05,2,{name:'Hang Clean'})]},
+    {name:'Contrast Lower', ex:[L('clean',4,p - .05,2,{name:'Hang Clean'}), L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3)]},
     {name:'Contrast Upper', ex:[L('bench',4,p,3,{amrap:w<3}), X('Med Ball Chest Throw',4,4), P('Pull-up',4,5)]},
     {name:'Game Speed', ex:[Y('Reaction Start',8,10,'Go on a clap or a partner call'), X('Mirror Drill',6,10,'sec'), X('Approach Jump',4,3), Y('Pro Agility (5-10-5)',4,20)]},
-    {name:'Conditioning', ex:[L('deadlift',3,p,3), Y('Shuttle Run',6+w,60,'Game pace'), X('Ab Wheel Rollout',3,8)]}
+    {name:'Conditioning', ex:[P('Single-Leg RDL (each leg)',3,6), Y('Shuttle Run',[6,7,8,5][w],60,'Game pace'), X('Ab Wheel Rollout',3,8)]}
   ]; }),
   arc('sport','S','MVP Arc','Five days: power cleans, heavy doubles, max jumps, game speed, and a recovery day. Master tier.', WN_DELOAD, w => { const p = [.82,.86,.90,.70][w]; return [
-    {name:'Lower Power', ex:[L('clean',5,p - .02,2,{note:'Explode from the floor; catch it high'}), L('squat',5,p,2,{amrap:w<3}), X('Depth Jump',5,3)]},
+    {name:'Lower Power', ex:[L('clean',5,p - .02,2,{note:'Explode from the floor; catch it high'}), X('Depth Jump',5,3), L('squat',5,p,2,{amrap:w<3})]},
     {name:'Upper Power', ex:[L('bench',5,p,3,{amrap:w<3}), P('Push Press',4,3), P('Weighted Pull-up',4,4)]},
     {name:'Speed', ex:[Y('Sprint',8,10), Y('Flying Sprint',5,20), X('Approach Jump',5,3), X('Deceleration Drill',5,4)]},
-    {name:'Conditioning', ex:[L('deadlift',3,p,2), Y('Shuttle Run',8+w,60,'Game pace'), X('Ab Wheel Rollout',4,10)]},
+    {name:'Conditioning', ex:[P('Single-Leg RDL (each leg)',3,6), Y('Shuttle Run',[8,9,10,6][w],60,'Game pace'), X('Ab Wheel Rollout',4,10)]},
     {name:'Recovery & Movement', ex:[M('Easy Bike or Jog',1,20), M('Mobility Flow',1,10), X('Single-Leg Balance Reach (each side)',3,8)]}
   ]; })
 );
+
+/* ---------- SS and SSS: beyond master ---------- */
+// Two more arcs on every path, built from its S-Rank arc and made harder the way that kind of work gets harder:
+// barbell lifts gain a set and a little weight, chosen-weight lifts a set and a harder last set, bodyweight reps
+// and holds grow, sprints and runs get more reps or minutes. Test attempts, warm-ups, cool-downs and recovery work
+// stay as they are, and the last week keeps its shape (recovery or test), just at the new level.
+const BEYOND = {
+  cali:    [['Gravity Breaker Arc', 'Ascendant Arc']],
+  power:   [['Iron Monarch Arc', 'World Record Arc']],
+  build:   [['Titan Arc', 'Olympian Arc']],
+  sprint:  [['Thunder Arc', 'Light Speed Arc']],
+  athlete: [['Hall of Fame Arc', 'GOAT Arc']],
+  fighter: [['Pound-for-Pound Arc', 'Legend Belt Arc']],
+  glute:   [['Empress Arc', 'Divine Arc']],
+  sculpt:  [['Statue Arc', 'Masterpiece Arc']],
+  pilates: [['Diamond Core Arc', 'Zenith Arc']],
+  strong:  [['Iron Queen Arc', 'Record Breaker Arc']],
+  run:     [['Ultra Pace Arc', 'Marathon Queen Arc']],
+  sport:   [['All-Star Arc', 'Legacy Arc']],
+  home:    [['Unchained Arc', 'Home Titan Arc']]
+};
+const EASY_WORK = /warm-up|cool-down|mobility|foam roll|breath|stretch|easy (bike|walk|jog)|walk|recovery/i;
+function harder(x, lvl){   // lvl 1 = SS, 2 = SSS
+  if (EASY_WORK.test(x.name) || /attempt|opener/i.test(x.name)) return x;
+  const s0 = x.sets, last = s0[s0.length - 1], unit = s0[0].unit, cap = s => s.slice(0, 8);
+  const addSet = (sets, k) => { const out = sets.map(s => ({...s})); for (let i = 0; i < k; i++){ const src = out.filter(s => !s.amrap).pop() || out[out.length - 1];
+    const at = out[out.length - 1].amrap ? out.length - 1 : out.length; out.splice(at, 0, {...src, amrap:false}); } return cap(out); };
+  if (x.lift){   // % of your max: one more set; +2% (SS) or +3.5% (SSS), never past 95% outside a test
+    const up = lvl === 1 ? .02 : .035;
+    return {...x, sets:addSet(s0, 1).map(s => s.pct == null ? s : {...s, pct:Math.round(Math.min(Math.max(s.pct, .95), s.pct + up) * 1000) / 1000})}; }
+  if (s0[0].pick) return {...x, sets:addSet(s0, 1), note:lvl === 1 ? 'Take the last set to failure' : 'Last set: rest-pause. 15 breaths, then as many more reps as you can.'};
+  if (unit === 'm' || unit === 'yd') return {...x, sets:addSet(s0, lvl)};   // more reps of the same distance
+  if (unit === 'min') return {...x, sets:s0.map(s => ({...s, reps:Math.round(s.reps * (lvl === 1 ? 1.15 : 1.3))}))};
+  if (unit === 'sec') return {...x, sets:(lvl === 2 ? addSet(s0, 1) : s0).map(s => ({...s, reps:Math.round(s.reps * (lvl === 1 ? 1.25 : 1.4) / 5) * 5}))};
+  // reps of a bodyweight move: about 25% more (SS), 40% more and a set (SSS)
+  return {...x, sets:(lvl === 2 ? addSet(s0, 1) : s0).map(s => ({...s, reps:Math.max(s.reps + 1, Math.round(s.reps * (lvl === 1 ? 1.25 : 1.4)))}))};
+}
+for (const [path, [[ssName, sssName]]] of Object.entries(BEYOND)){
+  const s = PROGRAMS.find(p => p.path === path && p.rank === 'S' && !p.sport); if (!s) continue;
+  const at = PROGRAMS.indexOf(s);
+  const make = (rank, name, lvl, blurb) => ({...s, id:`${path}-${rank.toLowerCase()}`, rank, name, blurb, beyond:true,
+    weeks:s.weeks.map(wk => ({...wk, days:wk.days.map(d => ({...d, ex:d.ex.map(x => harder(JSON.parse(JSON.stringify(x)), lvl))}))}))});
+  PROGRAMS.splice(at + 1, 0,
+    make('SS', ssName, 1, `Beyond master. ${s.name} turned up: an extra set on the main work, heavier lifts, more reps, longer holds and runs. For when S-Rank feels easy.`),
+    make('SSS', sssName, 2, `The top of the path. Everything in ${ssName} pushed again, with harder finishing sets. The hardest arc in the app.`));
+}
 
 /* ---------- Custom arcs ---------- */
 // An arc you build is saved as a plain plan ({id, name, perWeek, weeks, wave, days:[{name, ex:[...]}]}) and
@@ -1852,9 +1921,21 @@ const isBoss = (p, w, d) => w === p.weeks.length - 1 && d === p.weeks[w].days.le
 const DELOAD_W = .6;
 function deloadOn(){ const dl = S.deload; if (!dl) return false; if (dl.prog !== S.programId || !(dl.left > 0)){ S.deload = null; return false; } return true; }
 const bossDay = (p, w, d) => !deloadOn() && isBoss(p, w, d);
+// Workouts done ahead of the arc's order (moved to an earlier day on the calendar): their place in the arc (n),
+// so the plan skips them and the arc steps past them when it gets there. Kept per arc.
+const aheadSet = () => new Set((S.ahead || []).filter(a => a.prog === S.programId).map(a => a.n));
+// The workout up next as the calendar lays it out (a workout moved onto an earlier day wins over the arc's next one).
+// Cached until the next save() or the end of this task, because the workout screen asks for it many times.
+let slotMemo;
+function todaySlot(){
+  if (slotMemo !== undefined) return slotMemo;
+  // today's planned workout, or on a rest day (or once today's is done) the next one the calendar shows
+  let s = null; try { const t = todayIso(), plan = projectPlan(addDays(t, 21)), iso = Object.keys(plan).sort()[0], pl = iso && plan[iso]; if (pl && pl.n >= 0) s = pl; } catch (e) {}
+  slotMemo = s; queueMicrotask(() => { slotMemo = undefined; }); return s;
+}
 // Which workout is up: during a deload, the paused week's days in turn from where you were; otherwise your arc spot
 function curPos(){
-  if (!deloadOn()) return S.pos;
+  if (!deloadOn()){ const t = todaySlot(); return t ? {w:t.w, d:t.d} : S.pos; }
   const dl = S.deload, n = prog().weeks[dl.w].days.length;
   return {w:dl.w, d:(dl.d + dl.total - dl.left) % n};
 }
@@ -1938,7 +2019,7 @@ function deloadHTML(){
   return '';
 }
 // The arc one rank up on the same path (none after S-Rank or for your own arcs)
-const nextArcOf = p => { const R = ["E", "D", "C", "B", "A", "S"], i = R.indexOf(p.rank); return p.custom || i < 0 ? null : PROGRAMS.find(x => x.path === p.path && x.rank === R[i + 1]) || null; };
+const nextArcOf = p => { const R = ["E", "D", "C", "B", "A", "S", "SS", "SSS"], i = R.indexOf(p.rank); return p.custom || i < 0 ? null : PROGRAMS.find(x => x.path === p.path && x.rank === R[i + 1]) || null; };
 function nextArcHTML(p, cls){
   const nx = nextArcOf(p);
   return `<div class="${cls} next-arc"><p class="eyebrow">${nx ? "Ready for the next arc?" : "Path mastered"}</p>${nx
@@ -2459,6 +2540,19 @@ function normalize(s){
   // day would land on the wrong exercise; start those days fresh. Finished workouts and XP are untouched.
   if (!s.fullDaysV){ s.done = {}; s.amrap = {}; s.setLog = {}; s.fullDaysV = 1; }
   // Swapped exercises, quest progress, and stats
+  if (!Array.isArray(s.ahead)) s.ahead = [];
+  if (!s.rate || typeof s.rate !== 'object') s.rate = {n:0, last:''};   // the App Store rating prompt (rateMaybe)   // workouts done ahead of the arc's order (calendar moves)
+  // December 2026 program fixes moved some exercises within a day (jumps before heavy lifts, one warm-up on run days).
+  // Sets already checked off on such a day are keyed by the exercise's old position, so move them to its new one,
+  // once. Map: "arc|week|day" ('*' = every week) -> new position of each old exercise (-1 = removed).
+  if (!s.reorder1){ s.reorder1 = 1;
+    const MAP = {"cali-a|*|2":"0,2,3,4,1,5,6,7","cali-s|*|2":"0,2,3,4,1,5,6,7","sprint-c|*|0":"0,1,3,2,4,5,6","sprint-b|*|0":"0,1,3,2,4,5","sprint-a|*|0":"0,1,3,2,4,5","sprint-s|*|0":"0,2,3,1,4,5","sprint-s|*|3":"0,2,3,1,4,5,6","athlete-d|*|0":"0,3,1,4,2,5,6","athlete-c|*|0":"0,2,1,3,4,5,6","athlete-b|*|0":"0,1,3,2,4,5,6","athlete-a|*|0":"0,2,3,1,4,5,6","athlete-s|*|0":"0,1,3,2,4,5,6","athlete-s|*|1":"0,2,3,4,1,5,6","fighter-b|*|1":"0,2,3,1,4,5,6,7","fighter-a|*|4":"0,2,1,3,4,5,6","fighter-s|*|4":"0,3,-1,2,4,5,6","strong-b|*|3":"0,2,1,3,4,5","run-c|*|1":"-1,0,1,2,3","run-b|*|0":"-1,0,1,2,3","run-b|*|1":"-1,0,1,2,3","run-a|*|0":"-1,0,1,2,3","run-a|*|1":"-1,0,1,2,3","run-s|*|0":"-1,0,1,2,3","run-s|*|1":"-1,0,1,2,3","run-s|*|4":"0,2,3,4,1,5","sport-d|*|0":"0,3,1,4,2,5,6","sport-c|*|0":"0,2,1,3,4,5","sport-b|*|0":"0,1,3,2,4,5","sport-a|*|0":"0,2,3,1,4,5","sport-s|*|0":"0,1,3,2,4,5"};
+    for (const bag of [s.done, s.amrap, s.setLog, s.ramp]){ if (!bag || typeof bag !== 'object') continue; const moved = {};
+      for (const k of Object.keys(bag)){ const m = k.match(/^([^|]+)\|(\d+)\|(\d+)\|((?:dl\d+\|)?)(r?)(\d+)(.*)$/); if (!m) continue;
+        const map = MAP[`${m[1]}|${m[2]}|${m[3]}`] || MAP[`${m[1]}|*|${m[3]}`]; if (!map) continue;
+        const ni = +map.split(',')[+m[6]]; const v = bag[k]; delete bag[k];
+        if (ni >= 0) moved[`${m[1]}|${m[2]}|${m[3]}|${m[4]}${m[5]}${ni}${m[7]}`] = v; }
+      Object.assign(bag, moved); } }
   for (const k of ['swaps', 'stats', 'items', 'ach', 'exLog', 'ramp', 'tmAdd']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};   // items: unlocked gear, ach: strength achievements; exLog: each exercise's recent sessions; ramp: warm-up progress; tmAdd: working-weight boosts
   if (typeof s.arcs !== 'number') s.arcs = 0;   // arcs finished, for the Hero scarf
   // Settings, with defaults for anything not set yet
@@ -2508,7 +2602,7 @@ function normalize(s){
   for (const h of s.history) if (!h.iso){ const d = new Date(`${h.date} ${yr}`); if (!isNaN(d)) h.iso = ymd(d > new Date() ? new Date(`${h.date} ${yr - 1}`) : d); }
   return s;
 }
-function save(){ if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); remindSoon(); }   // saves the profile in use (and refreshes phone reminders)
+function save(){ slotMemo = undefined; if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); remindSoon(); }   // saves the profile in use (and refreshes phone reminders)
 
 /* ---------- Math ---------- */
 const inc = () => S.unit === 'lb' ? 5 : 2.5;
@@ -3181,7 +3275,7 @@ function restClaim(){
   r.claimed = 1; if (window.TA_SHOP) TA_SHOP.addCoins(10);
   { const v = parseFloat(document.getElementById('restBw')?.value); if (v > 0) logBw(v); }   // the optional weigh-in
   const keep = Object.keys(S.restLog).sort().slice(-30); S.restLog = Object.fromEntries(keep.map(k => [k, S.restLog[k]]));
-  save(); render(); sfx('quest'); buzz(12); toast('Rest day logged: +10 Grind.');
+  save(); render(); sfx('quest'); buzz('success'); toast('Rest day logged: +10 Grind.');
 }
 // The most recent rest-day answer since your last workout, if it was rough: Today offers a lighter session
 function restWarn(){
@@ -3197,7 +3291,7 @@ function restWarnHTML(){
 function claimCheckin(){
   const t = todayIso(), c = checkinState(); if (!trainsOn(t) || c.last === t) return;
   const g = checkinGrind(c.n); c.n++; c.last = t; if (window.TA_SHOP) TA_SHOP.addCoins(g);
-  save(); render(); sfx('quest'); buzz(12); toast(`Checked in: +${g} Grind. Tomorrow's training day pays ${checkinGrind(c.n)}.`);
+  save(); render(); sfx('quest'); buzz('success'); toast(`Checked in: +${g} Grind. Tomorrow's training day pays ${checkinGrind(c.n)}.`);
 }
 
 /* ---------- Weekly challenge ---------- */
@@ -3257,7 +3351,7 @@ function claimChallenge(){
   if (petBonus(2)) rw.grind = Math.round(rw.grind * 1.2);   // a Trained pet: +20% Grind
   if (window.TA_SHOP){ TA_SHOP.addCoins(rw.grind); TA_SHOP.addGems(rw.glory); }
   if (rw.title){ S.eventTitles = [...new Set([...(S.eventTitles || []), rw.title])]; }
-  save(); render(); sfx('quest'); buzz(25); rankCheck(old);
+  save(); render(); sfx('quest'); buzz('success'); rankCheck(old);
   toast(`Challenge complete! +${fmt(rw.xp)} XP, +${rw.grind} Grind, +${rw.glory} Glory${rw.title ? `, and the title “${rw.title}”` : ''}.`);
 }
 
@@ -3326,11 +3420,11 @@ if (window.TA_EVENTS_READY) TA_EVENTS_READY.then(() => {
 function evClaim(i){ const e = eventNow(); if (!e) return; const st = evState(e), q = evQuests(e)[i];
   if (!q || !q.done || st.got[i]) return; st.got[i] = 1;
   if (window.TA_SHOP){ TA_SHOP.addCoins(EV_QUEST.grind); TA_SHOP.addGems(EV_QUEST.glory); }
-  save(); render(); sfx('quest'); buzz(15); toast(`${e.name} quest done: +${EV_QUEST.grind} Grind, +${EV_QUEST.glory} Glory.`); remindPlan(); }
+  save(); render(); sfx('quest'); buzz('success'); toast(`${e.name} quest done: +${EV_QUEST.grind} Grind, +${EV_QUEST.glory} Glory.`); remindPlan(); }
 function evPrize(){ const e = eventNow(); if (!e) return; const st = evState(e); if (st.prize || !st.got.every(Boolean)) return;
   st.prize = 1; const old = S.xp, xp = Math.round(300 * XP_MULT[prog().rank]); S.xp += xp;
   const got = evItems(e).filter(it => TA_SHOP.grant(it.id)).map(it => it.name); TA_SHOP.addGems(EV_PRIZE_GLORY);
-  save(); render(); sfx('quest'); buzz(30); rankCheck(old); remindPlan();
+  save(); render(); sfx('quest'); buzz('success'); rankCheck(old); remindPlan();
   rvDlg(`<b class="rl-h">${esc(e.name)} complete!</b><p class="fine">${esc(e.icon)} You earned the whole event. These are yours for good, and nobody can buy them:</p>
     <div class="ev-prizes">${evItems(e).map(it => `<span class="ev-pz"><img src="${it.icon}" alt=""><b>${esc(it.name)}</b></span>`).join('')}</div>
     <p class="fine">Plus <b>+${fmt(xp)} XP</b> and <b>+${EV_PRIZE_GLORY} Glory</b>. Put them on in the character editor.</p>
@@ -3790,7 +3884,7 @@ function viewArcs(){
   const paths = shown.map(x => `<button class="path${x.id === arcPath ? ' sel' : ''}" data-act="path" data-path="${x.id}" aria-pressed="${x.id === arcPath}">
       <span class="path-name">${x.name}</span><span class="path-tag">${x.tag}</span>${cur.path === x.id ? '<span class="path-live">Active</span>' : ''}
     </button>`).join('');
-  if (arcPath === 'custom') return `<section><h1 class="sec">Training arcs</h1><p class="lede">Choose your path, then your difficulty. Every path climbs from E-Rank (beginner) to S-Rank (master), and harder arcs pay more XP.</p></section>${who}
+  if (arcPath === 'custom') return `<section><h1 class="sec">Training arcs</h1><p class="lede">Choose your path, then your difficulty. Every path climbs from E-Rank (beginner) to S-Rank (master), then SS and SSS for those who want more. Harder arcs pay more XP.</p></section>${who}
   <div class="paths" role="group" aria-label="Training paths">${paths}</div>
   <section class="path-intro"><div class="eyebrow">${path.name}</div><p>${path.desc}</p></section>
   <article class="arc arc-new"><h3>Create your own arc</h3><p>Pick your training days, then add exercises from the library or type your own. Takes a few minutes.</p>
@@ -3812,7 +3906,7 @@ function viewArcs(){
   const intro = sp ? `<section class="path-intro sport-intro"><div class="eyebrow">${sp.icon} ${sp.name}</div><p>${sp.focus} Three arcs follow your season: build in the off-season, sharpen before it, and stay fresh while you're playing.</p>
       ${isPremium() ? '' : '<p class="fine">Sport arcs are part of Premium. Look through them here; Premium unlocks them.</p>'}</section>`
     : `<section class="path-intro"><div class="eyebrow">${path.name} path</div><p>${path.desc}</p></section>`;
-  return `<section><h1 class="sec">Training arcs</h1><p class="lede">Choose your path, then your difficulty. Every path climbs from E-Rank (beginner) to S-Rank (master), and harder arcs pay more XP.</p></section>${who}
+  return `<section><h1 class="sec">Training arcs</h1><p class="lede">Choose your path, then your difficulty. Every path climbs from E-Rank (beginner) to S-Rank (master), then SS and SSS for those who want more. Harder arcs pay more XP.</p></section>${who}
   <div class="paths" role="group" aria-label="Training paths">${paths}</div>
   ${sportBar}${intro}
   ${list.map(arcCard).join('')}`;
@@ -3884,7 +3978,7 @@ function renderOb(){
     <div class="ob-list" role="radiogroup" aria-label="Training path">${PATHS.filter(x => x.g === ob.gender || x.id === 'home').map(x => `<button type="button" class="ob-card ob-row" role="radio" data-ob="path" data-v="${x.id}" aria-checked="${ob.path === x.id}">
       <b>${x.name}</b><span class="ob-tag">${x.tag}</span><span class="ob-desc">${x.desc}</span></button>`).join('')}</div>${foot('Next')}`;
   else if (ob.step === 'exp'){
-    const arcs = PROGRAMS.filter(x => x.path === ob.path);
+    const arcs = PROGRAMS.filter(x => x.path === ob.path && !x.beyond);   // SS and SSS wait in the Arcs tab
     body = `<h2 class="ob-h" id="obTitle" tabindex="-1">How long have you been training?</h2><p class="ob-sub">We'll start you on the right arc for your level.</p>
     <div class="ob-list" role="radiogroup" aria-label="Experience">${EXPERIENCE.map(([r, t, d]) => `<button type="button" class="ob-card ob-row" role="radio" data-ob="exp" data-v="${r}" aria-checked="${ob.exp === r && !ob.pickArc}"><b>${t}</b><span class="ob-desc">${d}</span></button>`).join('')}</div>
     <div class="ob-pickd">${ob.pickArc ? `<div class="ob-list" role="radiogroup" aria-label="Arc">${arcs.map(a => `<button type="button" class="ob-card ob-row" role="radio" data-ob="arc" data-v="${a.id}" aria-checked="${ob.arcId === a.id}"><b>${emblem(a.rank, 'xs')} ${a.name}</b><span class="ob-desc">${a.rank}-Rank · ${LEVEL[a.rank]} · ${a.weeks[0].days.length} days a week</span></button>`).join('')}</div>`
@@ -4131,7 +4225,9 @@ function projectPlan(untilIso){
   // A deload in progress takes the next training days first; the arc picks up after it
   const dlSlots = deloadOn() ? slots.splice(0, S.deload.left) : [];
   dlSlots.forEach((iso, k) => { const c = curPos(), n2 = p.weeks[c.w].days.length, dd = (c.d + k) % n2; out[iso] = {w:c.w, d:dd, n:-1, deload:true, name:p.weeks[c.w].days[dd].name, prog:p.name}; });
-  const start = S.pos.w * perWeek + S.pos.d, free = slots.map((_, k) => (start + k) % total), pinned = {};
+  const start = S.pos.w * perWeek + S.pos.d, ahead = aheadSet(), free = [], pinned = {};
+  // the whole arc is listed (not just as many as there are days), so a workout pinned from further ahead is found
+  for (let k = 0; k < total + slots.length; k++){ const n = (start + k) % total; if (k < total && ahead.has(n)) continue; free.push(n); }
   for (const iso of slots){ const j = pins[iso] == null ? -1 : free.indexOf(pins[iso]); if (j >= 0){ pinned[iso] = free[j]; free.splice(j, 1); } }
   for (const iso of slots){ const n = iso in pinned ? pinned[iso] : free.shift(); if (n == null) continue;
     const w = Math.floor(n / perWeek), dd = n % perWeek; out[iso] = {w, d:dd, n, name:p.weeks[w].days[dd].name, prog:p.name}; }
@@ -4736,7 +4832,7 @@ function rivalChalsHTML(){
 }
 function claimRivalChal(cid){ const c = (S.chals || []).find(x => x.cid === cid); if (!c || c.claimed || !chalState(c).done) return;
   const rw = rivalReward(c), old = S.xp; c.claimed = todayIso(); S.xp += rw.xp; if (window.TA_SHOP){ TA_SHOP.addCoins(rw.grind); if (rw.glory) TA_SHOP.addGems(rw.glory); }
-  save(); render(); sfx('quest'); buzz(25); rankCheck(old); toast(`You beat ${c.n}'s challenge! +${fmt(rw.xp)} XP, +${rw.grind} Grind${rw.glory ? `, +${rw.glory} Glory` : ''}. Send one back?`); }
+  save(); render(); sfx('quest'); buzz('success'); rankCheck(old); toast(`You beat ${c.n}'s challenge! +${fmt(rw.xp)} XP, +${rw.grind} Grind${rw.glory ? `, +${rw.glory} Glory` : ''}. Send one back?`); }
 function dropRivalChal(cid){ S.chals = (S.chals || []).filter(c => c.cid !== cid); save(); render(); }
 // One tab of the Friends & Rivals page: live people (with an account), then cards swapped by code, then sharing
 function rivalsHTML(kind){
@@ -4917,7 +5013,7 @@ function duoHTML(){
 function claimDuo(id){
   const f = (netFriends || []).find(x => x.id === id); if (!f) return; const d = duoQuest(f); if (!d.done || d.claimed) return;
   const old = S.xp; S.duoClaimed = Object.fromEntries(Object.entries(S.duoClaimed || {}).filter(([k]) => k >= addDays(weekStart(todayIso()), -28))); S.duoClaimed[d.key] = 1;
-  S.xp += DUO_XP; if (window.TA_SHOP) TA_SHOP.addCoins(DUO_GRIND); sdStats().duo = (sdStats().duo || 0) + 1; trophyCheck(); save(); render(); sfx('quest'); buzz(25); rankCheck(old);
+  S.xp += DUO_XP; if (window.TA_SHOP) TA_SHOP.addCoins(DUO_GRIND); sdStats().duo = (sdStats().duo || 0) + 1; trophyCheck(); save(); render(); sfx('quest'); buzz('success'); rankCheck(old);
   toast(`Duo quest with ${f.n} done! +${DUO_XP} XP, +${DUO_GRIND} Grind.`);
 }
 // Showdowns: a one-week, head-to-head race with a live friend or rival on one number (sets, workouts, weight
@@ -5687,6 +5783,7 @@ function tsHero(c, fr, t, x, feet, o = {}){
     const cv = tsTmpCv || (tsTmpCv = document.createElement('canvas')); cv.width = src.width; cv.height = src.height;
     const x2 = cv.getContext('2d'); x2.drawImage(src, 0, 0); x2.globalCompositeOperation = 'source-atop'; x2.fillStyle = o.tint; x2.fillRect(0, 0, cv.width, cv.height); x2.globalCompositeOperation = 'source-over'; src = cv;
   }
+  if (!o.reflect && o.alpha == null && !o.tint && tsx) tsx.hb = {fr, x, feet, top:dy + b.t};   // where the hero stands, for the aura and night lighting
   c.globalAlpha = o.alpha == null ? 1 : o.alpha;
   if (o.reflect){ for (let r = b.t; r <= b.b; r++){ const off = Math.round(Math.sin(t * 3 + r * .35) * 1.5); c.drawImage(src, 0, r, src.width, 1, dx + off, feet + (b.b - r), src.width, 1); } }
   else c.drawImage(src, dx, dy);
@@ -5710,6 +5807,324 @@ const tsTitle = (top, one, cls = '') => `<h1 class="ts-title${one ? ' one' : ''}
 const tsStart = (top, text = 'Press start', cls = 'ts-blink') => `<button type="button" class="ts-start ts-o ${cls}" data-ts="start" style="top:${top}%">${text}</button>`;
 const tsQuiet = () => `<button type="button" class="sr-only" data-ts="start">Start</button>`;
 
+// Title screen upgrades (December 2026): extra layers drawn into each scene, behind the hero (back) and in front (front),
+// plus a soft vignette and a glow under the hero on every scene. Pure pixel drawing with the ts* helpers; everything
+// that moves is driven by t, so it holds still under reduced motion like the rest of the scene.
+function tsVignette(c, W, H){
+  c.drawImage(tsCache('vignette', W, H, x => { const g = x.createRadialGradient(W / 2, H * .55, Math.min(W, H) * .35, W / 2, H * .55, Math.max(W, H) * .78);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.42)'); x.fillStyle = g; x.fillRect(0, 0, W, H); }), 0, 0);
+}
+function tsGlow(c, x, feet, col, r = 30){ for (let i = 3; i >= 1; i--){ c.globalAlpha = .07 * i; tsEllipse(c, x, feet - 2, r * (1.2 - i * .15), 6 + i, col); } c.globalAlpha = 1; }
+function tsPetals(c, W, H, t, n, seed, cols, sp = 14, sway = 10){ const rnd = tsRand(seed);
+  for (let i = 0; i < n; i++){ const x0 = rnd() * W, y0 = rnd() * H, v = sp * (.6 + rnd() * .8), ph = rnd() * 6.3, col = cols[i % cols.length];
+    const y = (y0 + t * v) % (H + 10) - 5, x = ((x0 + Math.sin(t * .9 + ph) * sway + t * v * .35) % (W + 10) + W + 10) % (W + 10) - 5;
+    const flip = Math.sin(t * 3 + ph) > 0; tsR(c, x, y, flip ? 2 : 1, flip ? 1 : 2, col); } }
+function tsMotes(c, x0, y0, w, h, t, n, seed, col, up = 6){ const rnd = tsRand(seed);
+  for (let i = 0; i < n; i++){ const x = x0 + rnd() * w, sp = up * (.5 + rnd()), y = y0 + h - ((rnd() * h + t * sp) % h), ph = rnd() * 6.3;
+    c.globalAlpha = .25 + .35 * (Math.sin(t * 2 + ph) * .5 + .5); tsR(c, x + Math.sin(t + ph) * 2, y, 1, 1, col); } c.globalAlpha = 1; }
+function tsButterfly(c, x, y, t, col){ const f = Math.sin(t * 14) > 0; tsR(c, x, y, 1, 2, '#2a2a2a'); if (f){ tsR(c, x - 2, y - 1, 2, 2, col); tsR(c, x + 1, y - 1, 2, 2, col); } else { tsR(c, x - 1, y, 1, 2, col); tsR(c, x + 1, y, 1, 2, col); } }
+function tsKettlebell(c, x, y, s, col){ tsRing(c, x, y - s * 1.3, s * .55, 2, col); tsEllipse(c, x, y - s * .55, s * .8, s * .6, col); tsR(c, x - s * .4, y - s * .9, 2, 2, 'rgba(255,255,255,.25)'); }
+function tsPlate(c, x, y, r, col = '#1c1c22'){ tsEllipse(c, x, y, r, r, col); tsEllipse(c, x, y, r * .7, r * .7, '#2e2e36'); tsEllipse(c, x, y, r * .2, r * .2, '#8a8a92'); }
+const TS_EXTRA = {
+  spot:{ back(c, W, H, t){ const F = Math.round(H * .84);
+      tsHero(c, tsx.hero, t, W / 2, F + 1, {reflect:true, alpha:.16});   // polished stage floor
+      const p = (Math.sin(t * .7) * .5 + .5); c.globalAlpha = .18 + p * .12; tsEllipse(c, W / 2, 6, 18, 8, '#fff6dc'); c.globalAlpha = 1;   // the lamp breathing at the top
+      tsGlow(c, W / 2, F, '#fff0c8', 46); },
+    front(c, W, H, t){ tsMotes(c, W * .3, 0, W * .4, H * .84, t, 22, 11, '#fff2d6', 5); } },
+  dojo:{ back(c, W, H, t){ const FY = Math.round(H * .70), F = Math.round(H * .80);
+      for (const [x, w] of [[W * .2, W * .6]]){ tsR(c, x, F - 14, w, 22, '#a89a5e'); tsR(c, x, F - 14, w, 2, '#6e6038'); tsR(c, x + w / 2, F - 14, 1, 22, '#8a7c48'); }   // tatami under the hero
+      const sx = W * .08, sy = H * .47; tsR(c, sx, sy, 16, 34, '#efe3c4'); tsR(c, sx - 2, sy - 2, 20, 3, '#5a3a26'); tsR(c, sx - 2, sy + 34, 20, 3, '#5a3a26');   // hanging scroll with brush strokes
+      tsR(c, sx + 7, sy + 5, 2, 10, '#1d1410'); tsR(c, sx + 4, sy + 10, 8, 2, '#1d1410'); tsR(c, sx + 6, sy + 19, 4, 8, '#1d1410'); tsR(c, sx + 5, sy + 28, 6, 2, '#b8322c');
+      const ix = W * .9, iy = FY + 22; tsR(c, ix - 6, iy, 12, 6, '#3b2418'); tsR(c, ix, iy - 12, 1, 12, '#7a4a2a'); tsR(c, ix, iy - 13, 1, 1, '#ff7a3a');   // incense
+      tsGlow(c, W / 2, F, '#ffc98a', 34); },
+    front(c, W, H, t){ const ix = W * .9, iy = Math.round(H * .70) + 9; for (let i = 0; i < 14; i++){ const k = i / 14; c.globalAlpha = .35 * (1 - k); tsR(c, ix + Math.sin(t * 1.5 - i * .55) * (2 + k * 6), iy - i * 4, 1 + (k > .5 ? 1 : 0), 3, '#e8e0d4'); } c.globalAlpha = 1;
+      tsPetals(c, W, H, t, 16, 61, ['#ffb7c8', '#ff9cb6', '#ffd2de'], 12, 14); } },
+  track:{ back(c, W, H, t){ const HZ = Math.round(H * .52);
+      for (const [x0, x1, dir] of [[0, W * .3, 1], [W * .7, W, -1]]){ for (let r = 0; r < 4; r++){ const y = HZ - 6 - r * 5; tsR(c, x0, y, x1 - x0, 5, r % 2 ? '#7a8aa0' : '#8a9ab0');   // bleachers with a crowd
+          const rnd = tsRand(r * 7 + (dir > 0 ? 1 : 2)); for (let x = x0 + 1; x < x1 - 1; x += 3) if (rnd() > .25) tsR(c, x, y - 2 + (Math.sin(t * 4 + x) > .85 ? -1 : 0), 2, 2, ['#e85a4a', '#f0c040', '#4a8ae8', '#f4f4f4', '#3a3a48'][(rnd() * 5) | 0]); } }
+      const vx = W / 2, vy = HZ - 60;   // hurdles down two lanes
+      for (const [lane, y] of [[-2, H * .63], [2, H * .63], [-3, H * .7], [3, H * .7]]){ const bx = W / 2 + lane * 44 + 22 * Math.sign(lane), x = vx + (bx - vx) * (y - vy) / (H - vy), s = (y - vy) / (H - vy);
+        tsR(c, x - 8 * s * 2, y - 12 * s * 2, 16 * s * 2, 3, '#f4f4f4'); tsR(c, x - 8 * s * 2, y - 12 * s * 2 + 3, 16 * s * 2, 2, '#1d1d24'); tsR(c, x - 8 * s * 2, y - 9 * s * 2, 1, 9 * s * 2, '#aab'); tsR(c, x + 8 * s * 2 - 1, y - 9 * s * 2, 1, 9 * s * 2, '#aab'); }
+      for (let k = 0; k < 3; k++){ const y = HZ + 3 + k * 3; c.globalAlpha = .12; for (let x = 0; x < W; x += 2) tsR(c, x, y + Math.sin(x * .2 + t * 6 + k) * 1, 2, 1, '#fff4e0'); c.globalAlpha = 1; }   // heat shimmer
+      tsGlow(c, W / 2, Math.round(H * .855) + 2, '#ffd8a8', 30); },
+    front(c, W, H, t){} },
+  neon:{ back(c, W, H, t){ const FY = Math.round(H * .70);
+      const pulse = Math.sin(t * 2.2) * .5 + .5, fl = Math.sin(t * 17) > .93 ? .35 : 1;
+      for (const [x, col] of [[W * .06, '#5ad8ff'], [W * .94, '#ff5ad8']]){ c.globalAlpha = (.25 + .2 * pulse) * fl; tsR(c, x - 4, H * .3, 8, FY - H * .3, col); c.globalAlpha = .9 * fl; tsR(c, x - 1, H * .3, 2, FY - H * .3, '#ffffff'); c.globalAlpha = 1; }   // neon tubes on the pillars
+      const dx = W / 2, dy = Math.round(H * .25); c.globalAlpha = .55 + .3 * pulse;   // a neon dumbbell sign
+      tsR(c, dx - 26, dy - 1, 52, 2, '#ffd25a'); for (const s of [-1, 1]){ tsR(c, dx + s * 26 - (s > 0 ? 0 : 6), dy - 8, 6, 16, '#ffd25a'); tsR(c, dx + s * 33 - (s > 0 ? 0 : 4), dy - 5, 4, 10, '#ffd25a'); }
+      c.globalAlpha = .15 + .1 * pulse; tsEllipse(c, dx, dy, 52, 16, '#ffd25a'); c.globalAlpha = 1;
+      const vx = W * .2, vy = FY + 10; tsR(c, vx - 8, vy, 16, 3, '#3a3450'); for (let i = 0; i < 10; i++){ const k = ((t * .6 + i / 10) % 1); c.globalAlpha = .3 * (1 - k); tsEllipse(c, vx + Math.sin(t + i) * 4, vy - k * 50, 4 + k * 10, 3 + k * 4, '#b8b0d8'); } c.globalAlpha = 1;   // steam vent
+      tsGlow(c, W / 2, FY, '#b06aff', 34); },
+    front(c, W, H, t){ const f = (t % 7.3); if (f < .08 || (f > .16 && f < .2)){ c.globalAlpha = .18; tsR(c, 0, 0, W, H, '#e8e4ff'); c.globalAlpha = 1; } } },   // distant lightning
+  peak:{ back(c, W, H, t){
+      for (let b = 0; b < 3; b++){ const col = ['#5af0b0', '#7ad8ff', '#d07aff'][b]; c.globalAlpha = .1 + .05 * Math.sin(t * .8 + b);   // aurora
+        for (let x = 0; x < W; x += 2){ const y = H * (.12 + b * .035) + Math.sin(x * .03 + t * .5 + b) * 8 + Math.sin(x * .07 - t * .3) * 4; tsR(c, x, y, 2, 10 + Math.sin(x * .05 + b) * 5, col); } }
+      c.globalAlpha = 1;
+      const sp = (t % 9) / 1.2; if (sp < 1){ const x = W * (.85 - sp * .6), y = H * (.06 + sp * .14); for (let i = 0; i < 10; i++){ c.globalAlpha = 1 - i / 10; tsR(c, x + i * 3, y - i * 1.3, 2, 1, '#fff8e8'); } c.globalAlpha = 1; }   // shooting star
+      const F = Math.round(H * .80), px = W / 2 + 34;   // prayer flags from the pole to the snow
+      for (let i = 0; i < 8; i++){ const k = i / 8, x = px - k * 70, y = F - 38 + k * 30 + Math.sin(k * Math.PI) * 6; tsR(c, x - 3, y + Math.sin(t * 5 + i) * 1, 5, 6, ['#d84a4a', '#f0c040', '#4a9a5a', '#4a6ad8', '#f4f4f4'][i % 5]); }
+      tsGlow(c, W / 2, F + 2, '#ffe0c0', 30); },
+    front(c, W, H, t){ const rnd = tsRand(77); for (let i = 0; i < 40; i++){ const y = rnd() * H, sp = 30 + rnd() * 40, x = ((rnd() * W - t * sp) % (W + 10) + W + 10) % (W + 10) - 5; c.globalAlpha = .4 + rnd() * .4; tsR(c, x, y + Math.sin(t * 2 + i) * 3, rnd() < .3 ? 2 : 1, 1, '#ffffff'); } c.globalAlpha = 1; } },
+  falls:{ back(c, W, H, t){ const PY = Math.round(H * .76);
+      const cx = W / 2, cy = PY + 6, r0 = W * .34; c.save(); c.beginPath(); c.rect(0, 0, W, PY); c.clip(); ['#ff6a6a', '#ffb05a', '#fff06a', '#6aff8a', '#6ac8ff', '#a06aff'].forEach((col, i) => { c.globalAlpha = .13 + .04 * Math.sin(t * .7); tsRing(c, cx, cy, r0 - i * 3, 3, col); });   // rainbow in the spray
+      c.globalAlpha = 1; c.restore();
+      for (const [x, w] of [[W * .02, 40], [W * .82, 46]]){ tsEllipse(c, x + w / 2, PY + 6, w / 2, 10, '#3e4448'); tsEllipse(c, x + w / 2 - 4, PY + 2, w / 3, 5, '#5a6266'); tsR(c, x + 8, PY - 1, 6, 1, '#8a9498'); }   // wet rocks
+      tsGlow(c, W / 2, Math.round(H * .872), '#c8f0ff', 30); },
+    front(c, W, H, t){ const PY = Math.round(H * .76); tsMotes(c, W * .2, PY - H * .2, W * .6, H * .22, t, 30, 19, '#f4fbff', 14);
+      const dx = W * .2 + Math.sin(t * .9) * 30, dy = H * .62 + Math.sin(t * 2.3) * 8; tsR(c, dx, dy, 6, 1, '#3a8acc'); if (Math.sin(t * 30) > 0){ tsR(c, dx + 1, dy - 2, 2, 2, 'rgba(220,240,255,.8)'); tsR(c, dx + 3, dy - 2, 2, 2, 'rgba(220,240,255,.8)'); } } },   // a dragonfly
+  irongym:{ back(c, W, H, t){ const F = Math.round(H * .80);
+      const cx = W / 2, cy = Math.round(H * .27), r = 11; tsEllipse(c, cx, cy, r + 2, r + 2, '#15151a'); tsEllipse(c, cx, cy, r, r, '#e8e8ee');   // wall clock, second hand ticking
+      for (let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2; tsR(c, cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2), 1, 1, '#33333a'); }
+      const sa = Math.floor(t) / 60 * Math.PI * 2 - Math.PI / 2; tsLine(c, cx, cy, cx + Math.cos(sa) * (r - 2), cy + Math.sin(sa) * (r - 2), '#d83a3a'); tsLine(c, cx, cy, cx + 5, cy - 3, '#22222a', 2);
+      tsKettlebell(c, W * .26, F + 6, 8, '#2a2a30'); tsKettlebell(c, W * .33, F + 6, 6, '#c8a040'); tsKettlebell(c, W * .76, F + 6, 7, '#3a7ad8');   // kit on the floor
+      tsPlate(c, W * .88, F - 4, 12, '#202026'); tsPlate(c, W * .92, F - 2, 10, '#26262c');
+      tsR(c, W * .14, F - 2, 14, 8, '#d8d8de'); tsR(c, W * .14, F - 2, 14, 2, '#f8f8fc'); tsMotes(c, W * .13, F - 30, 16, 28, t, 6, 4, '#ffffff', 8);   // chalk bowl
+      tsGlow(c, W / 2, F + 8, '#ffe8b0', 32); },
+    front(c, W, H, t){} },
+  boxing:{ back(c, W, H, t){ const F = Math.round(H * .80), y0 = F - H * .36;
+      const rnd = tsRand(13); for (let x = 2; x < W; x += 7){ const h = 6 + rnd() * 4, bob = Math.sin(t * 3 + x) > .7 ? -1 : 0; tsEllipse(c, x + 3, y0 + bob, 3, 3, '#140c0e'); tsR(c, x, y0 + 3 + bob, 7, h + 6, '#140c0e'); }   // the crowd
+      for (let i = 0; i < 3; i++){ const r = tsRand(Math.floor(t * 3) * 11 + i), fx = r() * W, fy = y0 - 2 + r() * 8; if (r() > .4){ tsR(c, fx, fy, 2, 2, '#ffffff'); c.globalAlpha = .3; tsEllipse(c, fx + 1, fy + 1, 5, 5, '#ffffff'); c.globalAlpha = 1; } }   // camera flashes
+      for (const [x, col] of [[W * .045, '#d83a3a'], [W * .955, '#3a5ad8']]){ tsR(c, x - 6, F - H * .19, 12, 4, col); tsEllipse(c, x, F - H * .17, 5, 5, col); }   // gloves on the corner posts
+      tsGlow(c, W / 2, F + 10, '#ffd8b0', 34); },
+    front(c, W, H, t){ tsMotes(c, W * .3, 0, W * .4, H * .8, t, 16, 23, '#fff0d8', 4); } },
+  garage:{ back(c, W, H, t){ const F = Math.round(H * .80), D = Math.round(H * .3);
+      const tx = W * .82, ty = F - 46; tsR(c, tx, ty, 34, 46, '#b82e2e'); for (let i = 0; i < 4; i++){ tsR(c, tx + 2, ty + 3 + i * 11, 30, 9, '#a42828'); tsR(c, tx + 13, ty + 7 + i * 11, 8, 2, '#d8d8de'); }   // tool chest
+      const rx = tx + 6, ry = ty - 10; tsR(c, rx, ry, 22, 10, '#2a2a30'); tsEllipse(c, rx + 6, ry + 5, 3, 3, '#5a5a64'); tsR(c, rx + 12, ry + 3, 8, 2, '#7ad8a0');   // radio playing
+      for (let i = 0; i < 3; i++){ const k = ((t * .5 + i / 3) % 1); c.globalAlpha = 1 - k; const nx = rx + 10 + Math.sin(t * 2 + i) * 6 - k * 12, ny = ry - k * 34; tsR(c, nx, ny, 2, 2, '#ffd27a'); tsR(c, nx + 2, ny - 5, 1, 6, '#ffd27a'); tsR(c, nx + 2, ny - 5, 3, 1, '#ffd27a'); } c.globalAlpha = 1;
+      tsKettlebell(c, W * .16, F + 8, 8, '#3a3a40'); tsR(c, W * .06, F + 2, 30, 6, '#3a6ad8'); tsR(c, W * .06, F + 2, 30, 2, '#5a8af0');   // kettlebell and a mat
+      tsGlow(c, W / 2, F + 10, '#ffd27a', 32); },
+    front(c, W, H, t){ const D = Math.round(H * .3); for (let i = 0; i < 4; i++){ const a = t * (2 + i * .4) + i * 1.7, x = W * (.25 + i * .17) + Math.cos(a) * 10, y = D + 14 + Math.sin(a * 1.3) * 7; tsR(c, x, y, 1, 1, '#e8dcc0'); } } },   // moths at the lights
+  beach:{ back(c, W, H, t){ const HZ = Math.round(H * .46), SA = Math.round(H * .64);
+      const bx = ((t * 3) % (W + 40)) - 20, by = HZ - 1; tsPoly(c, [[bx, by - 14], [bx, by - 2], [bx + 9, by - 2]], '#f8f8f4'); tsR(c, bx - 6, by - 2, 16, 3, '#6a4a3a'); tsR(c, bx, by - 14, 1, 12, '#6a4a3a');   // sailboat
+      for (let i = 0; i < 18; i++){ const r = tsRand(i * 5 + Math.floor(t * 3)); const x = W * .5 - 20 + r() * 40, y = HZ + 4 + r() * (SA - HZ - 8); if (r() > .45) tsR(c, x, y, r() > .7 ? 2 : 1, 1, '#fff8e0'); }   // sun glitter
+      for (let x = 0; x < W; x += 10){ const y = SA + 2 + Math.sin(t * 1.2) * 3; tsEllipse(c, x + 5, y, 5, 2, 'rgba(255,255,255,.55)'); }   // foam
+      for (let i = 0; i < 5; i++){ const fx = W * .5 - 4 + (i % 2 ? 6 : 0), fy = H * .95 - i * 9; tsR(c, fx, fy, 3, 4, '#d8b67c'); }   // footprints
+      const cx = W * .2 + Math.sin(t * .8) * 16, cy = H * .9; tsEllipse(c, cx, cy, 5, 3, '#e0502e'); tsR(c, cx - 7, cy - 2, 2, 2, '#e0502e'); tsR(c, cx + 6, cy - 2, 2, 2, '#e0502e'); tsR(c, cx - 2, cy - 4, 1, 1, '#1a1a1a'); tsR(c, cx + 2, cy - 4, 1, 1, '#1a1a1a');   // a crab
+      tsGlow(c, W / 2, Math.round(H * .86), '#fff0c0', 30); },
+    front(c, W, H, t){} },
+  park:{ back(c, W, H, t){ const G = Math.round(H * .62);
+      for (let i = 0; i < 5; i++){ c.globalAlpha = .07; tsLine(c, -10, -10, W * (.2 + i * .18), H * .7, '#fffbe0', 4); } c.globalAlpha = 1;   // sun rays
+      const rnd = tsRand(33); for (let i = 0; i < 26; i++){ const x = rnd() * W, y = G + 8 + rnd() * (H - G - 10), col = ['#ffffff', '#ffd84a', '#ff8ab0', '#b08aff'][i % 4]; if (Math.abs(x - W / 2) > W * .16){ tsR(c, x, y, 2, 2, col); tsR(c, x + .5, y + 2, 1, 2, '#3a8a3a'); } }   // flowers
+      for (let x = 2; x < W; x += 6){ const sw = Math.round(Math.sin(t * 2 + x * .2) * 1); tsR(c, x + sw, H - 6, 1, 6, '#4e9a3a'); tsR(c, x + 2 - sw, H - 4, 1, 4, '#5aa844'); }   // grass in the breeze
+      const bx = W * .66, by = Math.round(H * .78); tsR(c, bx, by, 40, 4, '#8a5a34'); tsR(c, bx, by - 8, 40, 3, '#8a5a34'); tsR(c, bx + 3, by + 4, 3, 8, '#3a4250'); tsR(c, bx + 34, by + 4, 3, 8, '#3a4250');   // bench
+      tsGlow(c, W / 2, Math.round(H * .86), '#fffbe0', 28); },
+    front(c, W, H, t){ tsPetals(c, W, H, t, 8, 44, ['#d8a040', '#b8782c', '#88a83c'], 10, 18);
+      for (let i = 0; i < 3; i++){ const a = t * .6 + i * 2.1, x = W * (.3 + i * .2) + Math.cos(a) * 30, y = H * (.55 + i * .06) + Math.sin(a * 1.7) * 14; tsButterfly(c, x, y, t + i, ['#ffb84a', '#ff7ab0', '#7ac8ff'][i]); } } },
+  court:{ back(c, W, H, t){ const F = Math.round(H * .62);
+      tsEllipse(c, W * .82, H * .12, 11, 11, '#f4eed8'); tsEllipse(c, W * .82 + 5, H * .12 - 3, 9, 9, '#2c1f4a');   // crescent moon
+      tsStars(c, W, H * .3, t, 18, 31);
+      for (const [x, y, w, col] of [[W * .6, F - 30, 40, '#f05a9a'], [W * .76, F - 22, 30, '#5ad8f0']]){ tsR(c, x, y, w, 6, col); tsR(c, x + 4, y - 4, w - 10, 4, col); tsR(c, x + 2, y + 6, w - 6, 2, 'rgba(0,0,0,.35)'); }   // graffiti on the fence
+      const lx = W * .12 + 14, ly = F - H * .3 + 6; for (let i = 0; i < 4; i++){ const a = t * (3 + i) + i, x = lx + Math.cos(a) * 9, y = ly + Math.sin(a * 1.4) * 6; tsR(c, x, y, 1, 1, '#f4e8c8'); }   // moths
+      const bounce = Math.abs(Math.sin(t * 2.6)), ballX = W * .2, ballY = H * .88 - 4 - bounce * 34;   // a ball dribbling
+      tsEllipse(c, ballX, H * .88, 6 - bounce * 3, 2, 'rgba(0,0,0,.35)'); tsEllipse(c, ballX, ballY, 6, 6, '#e8722a'); tsR(c, ballX - 6, ballY, 12, 1, '#7a3a14'); tsR(c, ballX, ballY - 6, 1, 12, '#7a3a14');
+      tsGlow(c, W / 2, Math.round(H * .88), '#f08a3a', 30); },
+    front(c, W, H, t){} },
+  stadium:{ back(c, W, H, t){ const B = Math.round(H * .5), F = Math.round(H * .62);
+      const wv = (t * .35) % 1.4 - .2; c.globalAlpha = .35; tsR(c, W * wv - 20, B, 40, F - B - 3, '#f4f0ff'); c.globalAlpha = 1;   // the crowd doing the wave
+      const sx = W / 2 - 34, sy = Math.round(H * .3); tsR(c, sx, sy, 68, 26, '#14161e'); tsR(c, sx + 2, sy + 2, 64, 22, '#0a0c12'); tsR(c, sx + 30, sy + 26, 8, B - sy - 26, '#2a2e3a');   // scoreboard
+      for (let i = 0; i < 8; i++) tsR(c, sx + 6 + i * 7, sy + 6, 4, 4, Math.sin(t * 4 + i) > 0 ? '#ffcc3a' : '#5a4a1a'); tsR(c, sx + 6, sy + 15, 56, 4, Math.sin(t * 1.5) > 0 ? '#3aff6a' : '#1a7a3a');
+      tsRing(c, W / 2, Math.round(H * .74), W * .16, 2, 'rgba(255,255,255,.6)');   // center circle
+      tsGlow(c, W / 2, Math.round(H * .86), '#e8f4ff', 30); },
+    front(c, W, H, t){ if (Math.floor(t / 6) % 2){ const rnd = tsRand(88); for (let i = 0; i < 24; i++){ const x = rnd() * W, sp = 20 + rnd() * 25, y = (rnd() * H + t * sp) % H; tsR(c, x + Math.sin(t * 3 + i) * 3, y, 2, 1, ['#ffcc3a', '#ff5a8a', '#5ad8ff', '#ffffff'][i % 4]); } } } },   // confetti every other few seconds
+  trail:{ back(c, W, H, t){ const G = Math.round(H * .6);
+      tsBirds(c, W, t, [[40, H * .18, 5], [120, H * .22, 4], [190, H * .15, 6]], '#5a4a5a');
+      const px = W * .28, py = Math.round(H * .8); tsR(c, px, py - 30, 3, 30, '#6a4a2a'); tsPoly(c, [[px - 16, py - 30], [px + 10, py - 30], [px + 16, py - 25], [px + 10, py - 20], [px - 16, py - 20]], '#8a6038'); tsR(c, px - 12, py - 26, 18, 1, '#e8d8b8');   // trail sign
+      tsGlow(c, W / 2, Math.round(H * .86), '#ffe8c8', 28); },
+    front(c, W, H, t){ tsPetals(c, W, H, t, 10, 55, ['#e8903a', '#c85a2a', '#e8c040'], 11, 16);
+      const a = t * .7, bx = W * .7 + Math.cos(a) * 24, by = H * .66 + Math.sin(a * 1.6) * 10; tsButterfly(c, bx, by, t, '#ffb84a'); } },
+  pool:{ back(c, W, H, t){ const P = Math.round(H * .46), D = Math.round(H * .76);
+      for (let i = 0; i < 60; i++){ const r = tsRand(i * 3 + 1); const x0 = r() * W, y0 = P + 3 + r() * (D - P - 6), ph = r() * 6.3; c.globalAlpha = .25 + .2 * Math.sin(t * 2 + ph);   // caustic light dancing on the water
+        const x = x0 + Math.sin(t * 1.3 + ph) * 4; tsR(c, x, y0, 5, 1, '#e8fbff'); tsR(c, x + 5, y0 + 1, 3, 1, '#e8fbff'); } c.globalAlpha = 1;
+      const fy = P + 8; tsLine(c, 0, fy - 14, W, fy - 14, '#2a3a4a');   // backstroke flags
+      for (let x = 4; x < W; x += 12) tsPoly(c, [[x, fy - 13], [x + 8, fy - 13], [x + 4, fy - 6 + Math.sin(t * 3 + x) * 1]], ['#e83a3a', '#f4f4f8', '#3a6ae8'][(x / 12 | 0) % 3]);
+      for (let i = 0; i < 8; i++){ const r = tsRand(i * 9 + 4); const x = W * (.1 + r() * .8), k = ((t * .4 + r()) % 1); c.globalAlpha = 1 - k; tsRing(c, x, D - 6 - k * (D - P - 10), 2, 1, '#e8fbff'); } c.globalAlpha = 1;   // bubbles
+      tsGlow(c, W / 2, Math.round(H * .9), '#e8fbff', 28); },
+    front(c, W, H, t){ const P = Math.round(H * .46); for (let i = 0; i < 10; i++){ const r = tsRand(i * 13 + 2); const x = r() * W + Math.sin(t * .8 + i) * 10, y = r() * P * .8; c.globalAlpha = .12 + .1 * Math.sin(t * 1.5 + i); tsEllipse(c, x, y, 7, 2, '#ffffff'); } c.globalAlpha = 1; } }   // light rippling on the wall
+};
+// Second detail pass: more life in every scene (animals, props, texture). Added on top of TS_EXTRA, same back/front layers.
+function tsCat(c, x, y, t, col = '#2a2430', sleep = false){ tsEllipse(c, x, y, 7, 4, col); tsEllipse(c, x - 7, y - 3, 4, 3, col); tsR(c, x - 10, y - 7, 2, 2, col); tsR(c, x - 6, y - 7, 2, 2, col);
+  const sw = Math.sin(t * 2) * 3; tsLine(c, x + 6, y, x + 12, y - 4 + sw, col, 2); if (!sleep){ tsR(c, x - 9, y - 4, 1, 1, '#c8f05a'); tsR(c, x - 6, y - 4, 1, 1, '#c8f05a'); } else if (Math.sin(t * 1.5) > 0) tsR(c, x - 12, y - 12 - (t % 2) * 2, 2, 2, 'rgba(255,255,255,.6)'); }
+function tsDigit(c, x, y, d, col){ const P = {0:'111101101101111', 1:'010110010010111', 2:'111001111100111', 3:'111001111001111', 4:'101101111001001', 5:'111100111001111', 6:'111100111101111', 7:'111001001001001', 8:'111101111101111'}[d] || '';
+  for (let i = 0; i < 15; i++) if (P[i] === '1') tsR(c, x + i % 3, y + (i / 3 | 0), 1, 1, col); }
+const TS_MORE = {
+  spot:{ back(c, W, H, t){ const F = Math.round(H * .84);
+      for (const s of [-1, 1]){ const x0 = s < 0 ? 0 : W - 34, sw = Math.sin(t * .8 + s) * 1.5;   // velvet curtains with folds
+        for (let i = 0; i < 34; i++){ const k = s < 0 ? i : 33 - i, w = 34 - k; tsR(c, x0 + i, 0, 1, F - 8 - (s < 0 ? i : 33 - i) * 2 + Math.sin(i * .9 + t) * sw, (i % 6 < 3) ? '#7a1626' : '#5a0e1a'); } tsR(c, s < 0 ? 0 : W - 34, 0, 34, 6, '#c8a040'); }
+      for (let x = 10; x < W; x += 20){ const on = Math.sin(t * 3 + x * .5) > -.3; tsR(c, x, F + 14, 6, 3, '#2a2236'); tsR(c, x + 1, F + 13, 4, 1, on ? '#fff2c0' : '#7a6a4a'); if (on){ c.globalAlpha = .15; tsEllipse(c, x + 3, F + 10, 6, 5, '#fff2c0'); c.globalAlpha = 1; } } },   // footlights
+    front(c, W, H, t){} },
+  dojo:{ back(c, W, H, t){ const FY = Math.round(H * .70);
+      const rx = W * .64, ry = H * .38; tsR(c, rx, ry, 30, 3, '#4e3122'); tsR(c, rx, ry + 30, 30, 3, '#4e3122');   // weapon rack with bo staffs
+      for (let i = 0; i < 3; i++){ tsR(c, rx + 5 + i * 9, ry - 14, 3, 56, ['#8a5a30', '#6a4422', '#9a6a3a'][i]); tsR(c, rx + 5 + i * 9, ry - 14, 3, 2, '#3b2418'); }
+      c.globalAlpha = .1; tsPoly(c, [[W * .3, H * .05], [W * .44, H * .05], [W * .6, FY], [W * .38, FY]], '#fff6dc'); c.globalAlpha = 1;   // light from a high window
+      tsMotes(c, W * .32, H * .1, W * .25, FY - H * .1, t, 12, 9, '#fff8e8', 3);
+      tsCat(c, W * .8, FY + 26, t, '#e8a050', true); },   // a sleeping dojo cat by the incense
+    front(c, W, H, t){} },
+  track:{ back(c, W, H, t){ const HZ = Math.round(H * .52), sl = Math.round(H * .855);
+      for (let k = -2; k <= 2; k++){ if (!k) continue; const x = W / 2 + k * 44 - 1; tsDigit(c, x, sl + 10, Math.abs(k) + (k > 0 ? 2 : 0), '#f7efe6'); }   // lane numbers
+      for (const s of [-1, 1]){ const bx = W / 2 + s * 30; tsR(c, bx - 4, sl - 6, 8, 4, '#3a3a44'); tsR(c, bx - 3, sl - 9, 3, 3, '#5a5a66'); }   // starting blocks
+      const fx = W * .94, fy = HZ - 48; tsR(c, fx, fy, 2, 40, '#6a6a74'); for (let i = 0; i < 12; i++) tsR(c, fx + 2 + i, fy + Math.sin(t * 4 - i * .5) * 1.5 * (i / 12), 1, 8, i % 4 < 2 ? '#d83a3a' : '#f4f4f4');   // flag
+      const cx = W * .12, cy = HZ - 40; tsR(c, cx - 14, cy - 8, 28, 14, '#1a1a22'); tsR(c, cx - 12, cy - 6, 24, 10, '#0a0a10'); const s = Math.floor(t * 10) % 100; tsDigit(c, cx - 8, cy - 4, Math.floor(s / 10) % 9, '#ff5a3a'); tsDigit(c, cx - 3, cy - 4, s % 9, '#ff5a3a'); tsR(c, cx + 2, cy, 1, 1, '#ff5a3a'); tsDigit(c, cx + 4, cy - 4, Math.floor(t * 100) % 9, '#ff5a3a'); },   // race clock
+    front(c, W, H, t){} },
+  neon:{ back(c, W, H, t){ const FY = Math.round(H * .70);
+      tsLine(c, 0, H * .08, W, H * .13, '#0e0a16', 2); tsLine(c, 0, H * .15, W, H * .1, '#0e0a16', 1);   // overhead cables, drips falling
+      for (let i = 0; i < 4; i++){ const x = W * (.2 + i * .2), k = ((t * .8 + i * .3) % 1); tsR(c, x, H * (.1 + .02 * (i % 2)) + k * (FY - H * .1), 1, 2, '#9a96d8'); }
+      const lx = W * .82, on = Math.sin(t * 11) > -.8 || Math.sin(t * 3) > 0; tsR(c, lx, FY - 70, 2, 70, '#2a2238'); tsR(c, lx - 8, FY - 72, 10, 3, '#2a2238'); tsR(c, lx - 8, FY - 69, 6, 2, on ? '#ffe9b0' : '#5a5040');   // flickering street lamp
+      if (on){ c.globalAlpha = .12; tsPoly(c, [[lx - 8, FY - 67], [lx - 2, FY - 67], [lx + 14, FY], [lx - 26, FY]], '#ffe9b0'); c.globalAlpha = 1; }
+      tsCat(c, W * .13, FY - 2, t); },   // an alley cat watching
+    front(c, W, H, t){ const FY = Math.round(H * .70); for (let i = 0; i < 14; i++){ const r = tsRand(i * 7 + Math.floor(t * 6)); const x = r() * W, y = FY + 4 + r() * (H - FY - 8); tsR(c, x, y, 1, 1, '#a8a4e0'); tsR(c, x - 1, y - 1, 1, 1, '#6a66a0'); tsR(c, x + 1, y - 1, 1, 1, '#6a66a0'); } } },   // rain splashing
+  peak:{ back(c, W, H, t){ const F = Math.round(H * .80);
+      const tx = W * .2, ty = H * .69; tsPoly(c, [[tx - 12, ty + 6], [tx, ty - 8], [tx + 12, ty + 6]], '#e8702a'); tsPoly(c, [[tx - 3, ty + 6], [tx, ty - 2], [tx + 3, ty + 6]], '#5a2a10'); c.globalAlpha = .3 + .2 * Math.sin(t * 2); tsEllipse(c, tx, ty, 14, 9, '#ffd28a'); c.globalAlpha = 1;   // base camp, lantern inside
+      const ex = ((t * 9) % (W + 60)) - 30, ey = H * .3 + Math.sin(t * .7) * 10, wf = Math.sin(t * 3) * 3; tsLine(c, ex - 9, ey + wf, ex, ey, '#2a2030', 2); tsLine(c, ex, ey, ex + 9, ey + wf, '#2a2030', 2); tsR(c, ex - 1, ey - 1, 3, 2, '#2a2030');   // an eagle soaring
+      for (const [x, y] of [[W * .22, H * .52], [W * .68, H * .46]]) if (Math.sin(t * 3 + x) > .7){ tsR(c, x, y, 1, 1, '#ffffff'); tsR(c, x - 1, y, 3, 1, 'rgba(255,255,255,.5)'); tsR(c, x, y - 1, 1, 3, 'rgba(255,255,255,.5)'); } },   // sparkles on the snow
+    front(c, W, H, t){} },
+  falls:{ back(c, W, H, t){ const PY = Math.round(H * .76);
+      for (const [x, y, s] of [[W * .16, H * .83, 7], [W * .82, H * .9, 9], [W * .3, H * .95, 6]]){ tsEllipse(c, x, y, s, s * .45, '#3a7a3a'); tsR(c, x - 1, y - s * .45, 2, s * .45, '#2c6a7b'); if (s > 7){ tsEllipse(c, x + 2, y - 2, 2, 2, '#ff9ac0'); tsR(c, x + 2, y - 3, 1, 1, '#ffe0ec'); } }   // lily pads, one in bloom
+      for (let i = 0; i < 3; i++){ const a = t * (.4 + i * .1) + i * 2, x = W / 2 + Math.cos(a) * W * .36, y = H * .88 + Math.sin(a) * 10 + i * 4; c.globalAlpha = .55; tsEllipse(c, x, y, 5, 2, i ? '#f08a3a' : '#f4f4f4'); tsR(c, x + Math.sign(-Math.sin(a)) * 5, y, 2, 1, i ? '#f08a3a' : '#f4f4f4'); c.globalAlpha = 1; }   // koi under the surface
+      for (const [x, s] of [[W * .23, 1], [W * .77, -1]]) for (let i = 0; i < 6; i++) tsLine(c, x, PY - 4, x + s * (4 + i * 2) , PY - 18 + i * 2 + Math.sin(t + i) , '#4a9a4a'); },   // ferns at the cliff foot
+    front(c, W, H, t){} },
+  irongym:{ back(c, W, H, t){ const F = Math.round(H * .80);
+      for (let x = 0; x < W; x += 16) tsR(c, x, H * .2, 8, 5, '#c83a3a'); tsR(c, 0, H * .2 + 5, W, 1, '#141318');   // banner stripes
+      const bx = W * .62, by = F - 6; tsR(c, bx, by - 10, 30, 6, '#2a2a32'); tsR(c, bx, by - 10, 30, 2, '#4a4a54'); tsR(c, bx + 4, by - 4, 3, 10, '#1a1a20'); tsR(c, bx + 24, by - 4, 3, 10, '#1a1a20');   // flat bench with a towel
+      tsR(c, bx + 10, by - 12, 12, 3, '#e8e8ee'); tsR(c, bx + 14, by - 9, 6, 4, '#d8d8de');
+      const fx = W * .9, fy = H * .27, a = t * 12; tsEllipse(c, fx, fy, 9, 9, '#2a2a32'); for (let i = 0; i < 3; i++){ const q = a + i * 2.09; tsLine(c, fx, fy, fx + Math.cos(q) * 8, fy + Math.sin(q) * 8, '#8a8a96', 2); } tsEllipse(c, fx, fy, 2, 2, '#c8c8d0'); },   // wall fan spinning
+    front(c, W, H, t){} },
+  boxing:{ back(c, W, H, t){ const F = Math.round(H * .80);
+      tsRing(c, W / 2, F + H * .045, W * .13, 2, 'rgba(255,255,255,.25)');   // logo on the canvas
+      for (const [x, col] of [[W * .1, '#d83a3a'], [W * .9, '#3a5ad8']]){ tsR(c, x - 6, F + 10, 12, 3, col); tsR(c, x - 5, F + 13, 2, 8, '#2a2a2a'); tsR(c, x + 3, F + 13, 2, 8, '#2a2a2a'); tsR(c, x - 4, F + 2, 8, 6, '#8a8a96'); }   // corner stools and buckets
+      const sx = W * .5, sy = H * .33, k = Math.sin(t * 14); tsR(c, sx - 10, sy - 6, 20, 3, '#3a2a2a'); tsEllipse(c, sx + k * 2, sy + 4, 4, 6, '#9a2a2a'); },   // a speed bag rattling
+    front(c, W, H, t){} },
+  garage:{ back(c, W, H, t){ const F = Math.round(H * .80), D = Math.round(H * .3);
+      const bx = W * .5, by = D + 32; for (const s of [-1, 1]) tsRing(c, bx + s * 16, by, 11, 2, '#2a2a30'); tsLine(c, bx - 16, by, bx, by - 10, '#3a8ac8', 2); tsLine(c, bx, by - 10, bx + 16, by, '#3a8ac8', 2); tsLine(c, bx - 4, by - 14, bx + 6, by - 14, '#1a1a1a', 2);   // bike on the wall
+      tsEllipse(c, W * .4, F + 22, 16, 3, 'rgba(20,20,24,.35)'); tsEllipse(c, W * .66, F + 30, 10, 2, 'rgba(20,20,24,.3)');   // oil stains
+      const sx = W * .08, sw = Math.sin(t * 1.1) * 2; tsLine(c, sx + 8, D, sx + 8 + sw, D + 34, '#4a4a52'); tsR(c, sx + sw, D + 34, 16, 34, '#5a6a3a'); tsR(c, sx + sw, D + 34, 16, 3, '#3a4a2a'); tsR(c, sx + sw, D + 64, 16, 3, '#3a4a2a'); },   // sandbag
+    front(c, W, H, t){} },
+  beach:{ back(c, W, H, t){ const SA = Math.round(H * .64);
+      const ux = W * .72, uy = SA + 22; tsR(c, ux, uy - 36, 2, 40, '#e8e0d0'); tsPoly(c, [[ux - 24, uy - 30], [ux + 1, uy - 46], [ux + 26, uy - 30]], '#e84a4a'); for (let i = -2; i <= 2; i += 2) tsPoly(c, [[ux + i * 6 - 6, uy - 30], [ux + 1, uy - 46], [ux + i * 6, uy - 30]], '#f4f4f4');   // umbrella and towel
+      tsR(c, ux - 18, uy + 4, 30, 10, '#3a9ad8'); for (let i = 0; i < 30; i += 6) tsR(c, ux - 18 + i, uy + 4, 3, 10, '#f4f4f4');
+      const cx = W * .87, cy = H * .93; tsR(c, cx - 10, cy - 6, 20, 8, '#e0c08a'); tsR(c, cx - 8, cy - 12, 6, 6, '#e0c08a'); tsR(c, cx + 2, cy - 12, 6, 6, '#e0c08a'); tsR(c, cx - 1, cy - 16, 3, 5, '#e0c08a'); tsR(c, cx + 1, cy - 20, 1, 4, '#8a6a4a'); tsR(c, cx + 2, cy - 20, 4, 2, '#e84a4a');   // sandcastle with a flag
+      const gx = W * .17 + Math.sin(t * .5) * 12, gy = SA + 30, step = Math.sin(t * 6) > 0; tsEllipse(c, gx, gy, 5, 3, '#f4f4f4'); tsR(c, gx + 4, gy - 4, 3, 3, '#f4f4f4'); tsR(c, gx + 7, gy - 3, 2, 1, '#f0a020'); tsR(c, gx - 4, gy - 1, 6, 2, '#a8a8b0'); tsR(c, gx - 1 + (step ? 1 : 0), gy + 3, 1, 3, '#f0a020'); tsR(c, gx + 1 - (step ? 1 : 0), gy + 3, 1, 3, '#f0a020'); },   // a seagull strolling
+    front(c, W, H, t){} },
+  park:{ back(c, W, H, t){ const G = Math.round(H * .62);
+      const px = W * .2, py = G + 18; tsEllipse(c, px, py, 26, 7, '#5ab0d8'); tsEllipse(c, px, py - 1, 22, 5, '#7ac8e8');   // pond with a duck
+      const dx = px + Math.sin(t * .4) * 14; tsEllipse(c, dx, py - 2, 4, 2, '#f4f4f4'); tsR(c, dx + 2, py - 6, 2, 3, '#f4f4f4'); tsR(c, dx + 4, py - 5, 2, 1, '#f0a020');
+      const sq = W * .94 - 4, sy = G - H * .14 + Math.abs(Math.sin(t * .7)) * 30; tsEllipse(c, sq, sy, 2, 3, '#8a5a30'); tsEllipse(c, sq + 1, sy - 4, 2, 3, '#a86a3a');   // squirrel running down the tree
+      const dgx = ((t * 18) % (W + 40)) - 20, dgy = G + 6, leg = Math.sin(t * 12) > 0 ? 1 : 0; tsR(c, dgx, dgy - 3, 7, 3, '#c8803a'); tsR(c, dgx + 6, dgy - 5, 3, 3, '#c8803a'); tsR(c, dgx + leg, dgy, 1, 2, '#c8803a'); tsR(c, dgx + 5 - leg, dgy, 1, 2, '#c8803a'); tsR(c, dgx - 2, dgy - 4 - leg, 2, 1, '#c8803a'); },   // a dog running far off
+    front(c, W, H, t){} },
+  court:{ back(c, W, H, t){ const F = Math.round(H * .62);
+      tsLine(c, 0, F - H * .36, W, F - H * .33, '#120c1c', 1); const sx = W * .7; tsLine(c, sx, F - H * .345, sx - 2, F - H * .3, '#e8e8f0'); tsLine(c, sx + 4, F - H * .344, sx + 6, F - H * .3, '#e8e8f0'); tsR(c, sx - 5, F - H * .3, 6, 3, '#f4f4f8'); tsR(c, sx + 4, F - H * .3, 6, 3, '#d83a3a');   // sneakers on the wire
+      const mx = W * .88, my = H * .965; tsEllipse(c, mx, my, 10, 3, '#1a1a24'); for (let i = 0; i < 6; i++){ const k = ((t * .5 + i / 6) % 1); c.globalAlpha = .25 * (1 - k); tsEllipse(c, mx + Math.sin(t + i) * 3, my - k * 40, 4 + k * 8, 2 + k * 3, '#c8c0d8'); } c.globalAlpha = 1;   // manhole steam
+      const px = W * .14, py = H * .97; tsEllipse(c, px, py, 16, 3, '#3a3a50'); c.globalAlpha = .4 + .2 * Math.sin(t * 2); tsR(c, px - 2, py - 1, 4, 1, '#ffe9b0'); c.globalAlpha = 1;   // puddle catching the lamp
+      tsCat(c, W * .92, F - H * .16 - 4, t, '#1a1420'); },   // cat on the fence
+    front(c, W, H, t){} },
+  stadium:{ back(c, W, H, t){ const F = Math.round(H * .62);
+      const gx = W / 2, gy = F - 2; tsR(c, gx - 1, gy - 26, 2, 26, '#f0d040'); tsR(c, gx - 16, gy - 26, 32, 2, '#f0d040'); tsR(c, gx - 16, gy - 44, 2, 18, '#f0d040'); tsR(c, gx + 14, gy - 44, 2, 18, '#f0d040');   // goal post far end
+      for (let k = 1; k <= 4; k++){ const y = F + k * 14; for (const s of [-1, 1]) tsDigit(c, W / 2 + s * (W * .3 + k * 8) - 1, y, (5 - k) % 9, 'rgba(255,255,255,.7)'); }   // yard numbers
+      for (const [x, ph] of [[W * .2, 0], [W * .8, 1.5]]){ const jy = Math.abs(Math.sin(t * 4 + ph)) * 4, y = F + 22 - jy; tsR(c, x - 2, y - 10, 4, 7, ph ? '#3a5ad8' : '#d83a3a'); tsR(c, x - 1, y - 13, 3, 3, '#e8b88a'); tsR(c, x - 2, y - 3, 1, 3, '#f4f4f4'); tsR(c, x + 1, y - 3, 1, 3, '#f4f4f4'); }   // players warming up
+      for (let i = 0; i < 6; i++) tsPoly(c, [[W * .12 + i * W * .15, F + 46], [W * .12 + i * W * .15 + 3, F + 40], [W * .12 + i * W * .15 + 6, F + 46]], '#f08a3a'); },   // cones
+    front(c, W, H, t){} },
+  trail:{ back(c, W, H, t){ const G = Math.round(H * .6);
+      const dx = W * .78, dy = G + 4, head = Math.sin(t * .6) > .3; tsR(c, dx - 8, dy - 8, 14, 6, '#7a5a3a'); for (const lx of [-7, -4, 3, 5]) tsR(c, dx + lx, dy - 2, 1, 6, '#6a4a2a'); tsR(c, dx + 5, dy - (head ? 14 : 8), 3, head ? 7 : 3, '#7a5a3a'); tsR(c, dx + 6, dy - (head ? 15 : 9), 3, 2, '#7a5a3a');   // a deer grazing, looking up
+      if (head){ tsR(c, dx + 5, dy - 18, 1, 3, '#5a3a1a'); tsR(c, dx + 8, dy - 18, 1, 3, '#5a3a1a'); }
+      for (let x = W * .62; x < W * .98; x += 12){ tsR(c, x, H * .74, 2, 12, '#8a6038'); } tsR(c, W * .62, H * .755, W * .36, 2, '#8a6038'); tsR(c, W * .62, H * .785, W * .36, 2, '#8a6038');   // split-rail fence
+      for (const [x, y] of [[W * .12, H * .93], [W * .2, H * .96], [W * .9, H * .94]]){ tsR(c, x - 1, y - 3, 2, 4, '#f4ecd8'); tsEllipse(c, x, y - 4, 4, 2, '#d83a3a'); tsR(c, x - 2, y - 5, 1, 1, '#f4f4f4'); tsR(c, x + 1, y - 5, 1, 1, '#f4f4f4'); } },   // mushrooms
+    front(c, W, H, t){} },
+  pool:{ back(c, W, H, t){ const P = Math.round(H * .46), D = Math.round(H * .76);
+      const lx = W * .9, ly = D; tsR(c, lx - 8, ly - 50, 2, 50, '#e8e8f0'); tsR(c, lx + 6, ly - 50, 2, 50, '#e8e8f0'); for (let y = ly - 44; y < ly; y += 10) tsR(c, lx - 8, y, 16, 2, '#e8e8f0'); tsR(c, lx - 10, ly - 56, 20, 6, '#e84a4a');   // lifeguard chair
+      tsPoly(c, [[lx - 16, ly - 62], [lx, ly - 76], [lx + 16, ly - 62]], '#f4d040'); tsR(c, lx - 1, ly - 76, 2, 20, '#e8e8f0');
+      for (let i = 0; i < 4; i++) tsR(c, W * .06, D + 8 + i * 3, 18, 3, ['#3a8ae8', '#f4d040', '#e84a4a', '#3ac88a'][i]);   // kickboards
+      const sx = ((t * 22) % (W + 60)) - 30, sy = P + (D - P) * .37; c.globalAlpha = .8; tsEllipse(c, sx, sy, 7, 2, '#ffffff'); tsR(c, sx + 6, sy - 2, 3, 3, '#f0c090'); tsR(c, sx + 6, sy - 3, 3, 1, '#e84a4a'); const arm = Math.sin(t * 8); tsLine(c, sx + 3, sy, sx + 3 + arm * 6, sy - 4 + Math.abs(arm) * 2, '#f0c090', 2); c.globalAlpha = 1;   // a swimmer doing laps
+      const cx = W * .86, cy = H * .37; tsEllipse(c, cx, cy, 9, 9, '#2a3a4a'); tsEllipse(c, cx, cy, 7, 7, '#f4f4f8'); const sa = Math.floor(t) / 60 * Math.PI * 2 - Math.PI / 2; tsLine(c, cx, cy, cx + Math.cos(sa) * 6, cy + Math.sin(sa) * 6, '#e84a4a'); },   // pace clock
+    front(c, W, H, t){} }
+};
+for (const [id, m] of Object.entries(TS_MORE)){ const e = TS_EXTRA[id]; if (!e) continue; const b = e.back, f = e.front;
+  e.back = (c, W, H, t) => { m.back(c, W, H, t); b(c, W, H, t); }; e.front = (c, W, H, t) => { f(c, W, H, t); m.front(c, W, H, t); }; }
+// Third detail pass: the things already in each scene, redrawn with real texture and shading (leaf clumps lit from
+// the upper left, bark, needles, palm leaflets, sand ripples, grass tufts, grain, brick, rock). Drawn right over the
+// scene's own shapes, before any props or the hero.
+function tsInEllipse(rnd, cx, cy, rx, ry){ const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()); return [cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r]; }
+function tsCanopy(c, cx, cy, rx, ry, seed, t, pal){   // pal: [shadow, dark, mid, light, glint]
+  const rnd = tsRand(seed); tsEllipse(c, cx, cy + ry * .08, rx, ry, pal[1]);
+  for (let i = 0; i < 46; i++){ const [x, y] = tsInEllipse(rnd, cx, cy, rx * .92, ry * .9), r = 3 + rnd() * 5, lx = (x - cx) / rx + (y - cy) / ry;   // -1 lit (upper left) .. +1 shade
+    tsEllipse(c, x, y, r, r * .8, lx > .55 ? pal[0] : lx > 0 ? pal[1] : lx > -.6 ? pal[2] : pal[3]); }
+  for (let i = 0; i < 24; i++){ const [x, y] = tsInEllipse(rnd, cx - rx * .25, cy - ry * .3, rx * .55, ry * .5), on = Math.sin(t * 1.4 + i) > -.3; if (on) tsR(c, x + Math.sin(t * .8 + i) * .6, y, 2, 1, pal[4]); }
+  for (let i = 0; i < 10; i++){ const [x, y] = tsInEllipse(rnd, cx, cy + ry * .5, rx * .8, ry * .35); tsR(c, x, y, 1, 2, pal[0]); }
+}
+function tsBark(c, x, y, w, h, base, dark, light, seed){ tsR(c, x, y, w, h, base); tsR(c, x + w - Math.max(2, w * .3), y, Math.max(2, w * .3), h, dark); tsR(c, x + 1, y, 1, h, light);
+  const rnd = tsRand(seed); for (let i = 0; i < h / 5; i++){ const yy = y + rnd() * h; tsR(c, x + 1 + rnd() * (w - 3), yy, 1, 3 + rnd() * 3, dark); }
+  tsPoly(c, [[x - 3, y + h], [x, y + h - 6], [x + w, y + h - 6], [x + w + 3, y + h]], dark); }
+function tsPine(c, x, y, s, pal, seed){   // pal: [dark, mid, light]
+  const rnd = tsRand(seed);
+  for (let i = 0; i < 4; i++){ const top = [x, y - s * (1 - i * .22)], hw = s * (.25 + i * .1), by = y - s * (.55 - i * .2);
+    tsPoly(c, [top, [x - hw, by], [x + hw, by]], pal[0]); tsPoly(c, [top, [x - hw, by], [x - hw * .15, by]], pal[1]); tsPoly(c, [top, [x - hw * .7, by - (by - top[1]) * .3], [x - hw * .45, by - 1]], pal[2]);
+    for (let k = 0; k < hw * .8; k++){ const px = x - hw + rnd() * hw * 2, py = by - 1 - rnd() * 3; tsR(c, px, py, 1, 2, px < x ? pal[1] : pal[0]); }   // ragged needle edge
+    for (let k = 0; k < hw * .5; k++){ const px = x - hw * .8 + rnd() * hw * .9, py = top[1] + (by - top[1]) * (.4 + rnd() * .55); tsR(c, px, py, 2, 1, pal[2]); } }
+  tsR(c, x - 2, y - s * .1, 4, s * .12, '#3a2a1a'); tsR(c, x, y - s * .1, 2, s * .12, '#2a1a10'); }
+function tsGrass(c, x0, y0, w, h, seed, t, cols){ const rnd = tsRand(seed);
+  for (let i = 0; i < w * h / 70; i++){ const x = x0 + rnd() * w, y = y0 + rnd() * h, k = (y - y0) / h, sw = Math.round(Math.sin(t * 1.6 + x * .1) * k), col = cols[(rnd() * cols.length) | 0], ht = 2 + k * 3;
+    tsR(c, x + sw, y - ht, 1, ht, col); tsR(c, x - 1, y - ht + 1, 1, ht - 1, col); tsR(c, x + 1 + sw, y - ht + 1, 1, ht - 1, col); } }
+const TS_DETAIL = {
+  park(c, W, H, t){ const G = Math.round(H * .62);
+    const rnd = tsRand(8); for (let i = 0; i < 40; i++){ const x = rnd() * W, y = G - 18 - rnd() * 12; tsR(c, x, y, 2, 2, rnd() < .5 ? '#5a9a56' : '#3e7a44'); }   // distant tree line texture
+    for (const [x0, y, s] of [[30, H * .2, 4], [150, H * .14, 3], [250, H * .24, 5]]){ const x = ((x0 + t * s) % (W + 80)) - 40; tsEllipse(c, x + 2, y + 4, 22, 3, '#d8e8f4'); tsR(c, x - 14, y - 9, 8, 1, '#ffffff'); }   // cloud bellies
+    tsGrass(c, 0, G + 4, W, H - G, 12, t, ['#5aa040', '#4e9438', '#78c058', '#62ac48']);
+    const pr = tsRand(14); for (let i = 0; i < 70; i++){ const y = G + 2 + pr() * (H - G - 2), k = (y - G) / (H - G), half = W * (.08 + .22 * k), x = W / 2 + (pr() * 2 - 1) * half; tsR(c, x, y, pr() < .3 ? 2 : 1, 1, pr() < .5 ? '#b8a06a' : '#e8d4a0'); }   // gravel on the path
+    for (const [tx, s, sd] of [[W * .06, 1, 3], [W * .94, 1.15, 5]]){ tsBark(c, tx - 5, G - H * .2, 10, H * .3, '#6a4428', '#4a2e18', '#8a5e38', sd);
+      tsCanopy(c, tx, G - H * .25, 42 * s, 36 * s, sd * 11, t, ['#1e4a24', '#2c6230', '#3e7e3c', '#5a9c4a', '#a8d870']); }
+    const bx = W * .14, bw = W * .2, bt = H * .52;   // the bars again, in front of the trees and grass
+    for (const x of [bx, bx + bw]) for (const z of [0, 10]){ tsR(c, x, bt + z, 3, G + H * .1 - bt - z, '#3a4250'); tsR(c, x, bt + z, 1, G + H * .1 - bt - z, '#5a6476'); }
+    tsR(c, bx - 4, bt, bw + 10, 3, '#9aa4b4'); tsR(c, bx - 4, bt + 10, bw + 10, 3, '#9aa4b4'); tsR(c, bx - 4, bt, bw + 10, 1, '#d0d8e4'); tsR(c, bx - 4, bt + 10, bw + 10, 1, '#d0d8e4');
+    const ux = W * .7, uw = W * .2, ut = H * .44; tsR(c, ux, ut, 4, G + H * .12 - ut, '#3a4250'); tsR(c, ux + uw, ut, 4, G + H * .12 - ut, '#3a4250'); tsR(c, ux, ut, 1, G + H * .12 - ut, '#5a6476'); tsR(c, ux + uw, ut, 1, G + H * .12 - ut, '#5a6476'); tsR(c, ux - 3, ut, uw + 10, 3, '#9aa4b4'); tsR(c, ux - 3, ut, uw + 10, 1, '#d0d8e4'); },
+  trail(c, W, H, t){ const G = Math.round(H * .6);
+    const rnd = tsRand(4); for (let i = 0; i < 12; i++){ const x = rnd() * W, y = H * .38 + rnd() * H * .04; tsR(c, x, y, 3 + rnd() * 5, 1, '#f4f0f4'); }   // snow on the far ridge
+    for (let i = 0; i < 30; i++){ const x = rnd() * W, y = H * .46 + rnd() * H * .1; tsR(c, x, y, 1, 3 + rnd() * 4, 'rgba(40,50,60,.25)'); }   // rock lines
+    tsGrass(c, 0, G + 3, W, H - G, 22, t, ['#4a7a46', '#3e6c3c', '#5e9050', '#6aa05a']);
+    const pr = tsRand(15); for (let i = 0; i < 40; i++){ const y = G + 2 + pr() * (H - G - 2), k = (y - G) / (H - G), half = W * (.03 + .3 * k), x = W / 2 + (pr() * 2 - 1) * half; const big = pr() < .2;
+      tsR(c, x, y, big ? 3 : 1, big ? 2 : 1, big ? '#8a7a6a' : '#c8a878'); if (big) tsR(c, x, y, 2, 1, '#a89888'); }   // stones on the trail
+    for (const [x, s, i] of [[W * .04, 120, 1], [W * .16, 90, 2], [W * .86, 110, 3], [W * .97, 140, 4], [W * .28, 60, 5], [W * .72, 66, 6]]) tsPine(c, x, G + s * .35, s, s > 100 ? ['#14301e', '#1e3a2a', '#3a6a46'] : ['#1e3e28', '#2c4e36', '#4a7a52'], i * 9); },
+  beach(c, W, H, t){ const HZ = Math.round(H * .46), SA = Math.round(H * .64);
+    for (let i = 0; i < 4; i++){ c.globalAlpha = .12 - i * .025; tsEllipse(c, W * .5, HZ, 36 + i * 8, 36 + i * 8, '#fff6d0'); } c.globalAlpha = 1;   // sun haze
+    const wr = tsRand(6); for (let i = 0; i < 30; i++){ const x = wr() * W, y = HZ + 3 + wr() * (SA - HZ - 6), l = 3 + wr() * 6, sh = Math.sin(t * 1.5 + i) * 2; tsR(c, x + sh, y, l, 1, '#2e78ac'); tsR(c, x + sh + 1, y - 1, l - 2, 1, 'rgba(255,255,255,.35)'); }   // wave crests
+    tsR(c, 0, SA + 8, W, 6, '#d4b07a'); c.globalAlpha = .4 + .2 * Math.sin(t); tsR(c, 0, SA + 9, W, 1, '#fff4d8'); c.globalAlpha = 1;   // wet sand with a sheen
+    for (let r = 0; r < 9; r++){ const y = SA + 20 + r * ((H - SA - 24) / 9); for (let x = -10; x < W; x += 3){ const yy = y + Math.sin(x * .06 + r) * 2; tsR(c, x, yy, 3, 1, '#d4ac70'); tsR(c, x, yy + 1, 3, 1, '#fae6bc'); } }   // wind ripples
+    const sr = tsRand(16); for (let i = 0; i < 7; i++){ const x = sr() * W, y = SA + 16 + sr() * (H - SA - 20); if (Math.abs(x - W / 2) < W * .2) continue; tsR(c, x, y, 3, 2, sr() < .5 ? '#f4c8c8' : '#f8f0e0'); tsR(c, x + 1, y, 1, 1, '#c88a8a'); }   // shells
+    const px = W * .08, pw = W * .22; tsR(c, px, H * .5, 4, H * .34, '#6a7080'); tsR(c, px + pw, H * .5, 4, H * .34, '#6a7080'); tsR(c, px, H * .5, 1, H * .34, '#9aa0b0'); tsR(c, px + pw, H * .5, 1, H * .34, '#9aa0b0'); tsR(c, px - 2, H * .5, pw + 8, 3, '#a0a8b8'); tsR(c, px - 2, H * .5, pw + 8, 1, '#e0e6f0');   // the pull-up bar again, over the sand
+    const tx = W * .86, ty = H * .4;   // the palm, properly: ringed trunk, shading, coconuts, leaflets
+    for (let y = ty; y < H * .84; y += 4){ const x = tx + Math.sin((y - ty) / 40) * 6; tsR(c, x, y, 7, 4, '#8a5a30'); tsR(c, x + 5, y, 2, 4, '#5a3818'); tsR(c, x, y, 7, 1, '#b88450'); tsR(c, x + 1, y + 1, 1, 2, '#a87444'); }
+    for (const [a, len] of [[-3.3, 40], [-2.8, 46], [-2.25, 44], [-1.75, 36], [-1.25, 42], [-.75, 46], [-.25, 40]]){ const sway = Math.sin(t * 1.5 + a) * 2.5;   // fronds: rise, then droop
+      let px = tx + 3, py = ty;
+      for (let s = .05; s <= 1.001; s += .05){ const x = tx + 3 + Math.cos(a) * len * s, y = ty + Math.sin(a) * len * .7 * s + s * s * len * .55 + sway * s, lf = 7 * (1 - s * .6), nx = x - px, ny = y - py, nl = Math.hypot(nx, ny) || 1;
+        const ox = -ny / nl, oy = nx / nl;   // leaflets hang off both sides, angled down
+        tsLine(c, x, y, x + ox * lf * .6, y + Math.abs(oy) * lf * .4 + lf * .7, s < .55 ? '#3e8e3c' : '#367e34');
+        tsLine(c, x, y, x - ox * lf * .6, y + Math.abs(oy) * lf * .4 + lf * .7, s < .55 ? '#5aaa48' : '#4a9a40');
+        tsLine(c, px, py, x, y, '#2a6228', 2); px = x; py = y; } }
+    for (const [dx, dy] of [[0, 2], [5, 3], [2, 6]]){ tsEllipse(c, tx + 2 + dx, ty + dy, 3, 3, '#6a4220'); tsR(c, tx + 1 + dx, ty + dy - 2, 1, 1, '#9a6a3a'); } },
+  stadium(c, W, H, t){ const F = Math.round(H * .62); const r = tsRand(18); for (let i = 0; i < 260; i++){ const x = r() * W, y = F + r() * (H - F); tsR(c, x, y, 1, 2, r() < .5 ? '#2a6e34' : '#44a050'); } },   // turf blades
+  track(c, W, H, t){ const HZ = Math.round(H * .52); const r = tsRand(19); for (let i = 0; i < 220; i++){ const y = HZ + r() * (H - HZ), x = r() * W; tsR(c, x, y, 1, 1, r() < .5 ? '#b04a32' : '#d4664a'); }   // rubber grain
+    for (let i = 0; i < 30; i++){ const x = r() * W, y = HZ - 8 - r() * 6; tsR(c, x, y, 2, 2, '#5a8a6a'); } },
+  peak(c, W, H, t){ const r = tsRand(20); for (let i = 0; i < 26; i++){ const x = W * (.05 + r() * .9), y = H * (.55 + r() * .14); tsLine(c, x, y, x + 6 + r() * 6, y + 4 + r() * 4, 'rgba(30,26,50,.35)'); }   // rock faces
+    tsPoly(c, [[W * .22, H * .52], [W * .18, H * .56], [W * .2, H * .555], [W * .22, H * .565], [W * .25, H * .55]], '#d9d1e6'); },   // snow on the left peak too
+  falls(c, W, H, t){ const PY = Math.round(H * .76), L = Math.round(W * .26), Rr = Math.round(W * .74), r = tsRand(21);
+    for (let i = 0; i < 40; i++){ const side = r() < .5, x = side ? r() * (L - 4) : Rr + 3 + r() * (W - Rr - 4), y = r() * PY; tsR(c, x, y, 2 + r() * 4, 1, r() < .7 ? '#2c2f33' : '#4a4e52'); }   // cracks and lit edges
+    for (let i = 0; i < 18; i++){ const side = r() < .5, x = side ? L - 6 - r() * 10 : Rr + 3 + r() * 10, y = r() * PY; tsR(c, x, y, 2, 2, r() < .5 ? '#3e7a44' : '#5a9a50'); }   // moss along the falls
+    for (let x = L; x < Rr; x += 3){ const y = PY - 3 + Math.sin(x * .4 + t * 6) * 1.5; tsR(c, x, y, 3, 2, '#ffffff'); } },   // white water where it lands
+  dojo(c, W, H, t){ const FY = Math.round(H * .70), r = tsRand(22);
+    for (let i = 0; i < 50; i++){ const y = FY + 2 + r() * (H - FY - 4), x = r() * W; tsR(c, x, y, 4 + r() * 10, 1, r() < .5 ? '#7a4c2c' : '#9a6a40'); }   // floor grain
+    for (let x = 0; x <= W; x += 45){ tsR(c, x - 1, 0, 1, FY, '#6a4630'); tsR(c, x + 2, 0, 1, FY, '#3a2216'); } },   // pillar edges
+  irongym(c, W, H, t){ const F = Math.round(H * .80), r = tsRand(23);
+    for (let y = 0, row = 0; y < F; y += 10, row++) for (let x = (row % 2) * 14; x < W; x += 28) if (r() < .5) tsR(c, x + 1, y + 1, 26, 1, r() < .5 ? '#35303c' : '#2f2b36');   // brick faces catching light
+    for (let i = 0; i < 90; i++) tsR(c, r() * W, F + 2 + r() * (H - F - 2), 1, 1, r() < .5 ? '#2a2a32' : '#121216'); },   // rubber speckle
+  boxing(c, W, H, t){ const F = Math.round(H * .80), r = tsRand(24); for (let i = 0; i < 80; i++) tsR(c, r() * W, F + 3 + r() * (H - F - 20), 2, 1, r() < .5 ? '#3464a0' : '#4474b4'); },   // canvas weave
+  garage(c, W, H, t){ const F = Math.round(H * .80), r = tsRand(25); for (let i = 0; i < 100; i++) tsR(c, r() * W, F + 2 + r() * (H - F - 2), 1, 1, r() < .5 ? '#7a766f' : '#9a968f');   // concrete
+    tsLine(c, W * .55, F + 8, W * .62, F + 20, '#6e6a63'); tsLine(c, W * .62, F + 20, W * .6, F + 34, '#6e6a63'); },
+  court(c, W, H, t){ const F = Math.round(H * .62), r = tsRand(26); for (let i = 0; i < 120; i++) tsR(c, r() * W, F + 3 + r() * (H - F - 3), 1, 1, r() < .5 ? '#24242f' : '#383848');   // asphalt
+    tsLine(c, W * .08, H * .7, W * .16, H * .76, '#20202a'); tsLine(c, W * .16, H * .76, W * .14, H * .84, '#20202a'); },
+  pool(c, W, H, t){ const P = Math.round(H * .46), D = Math.round(H * .76); for (let y = P + 2; y < D; y += 9){ c.globalAlpha = .15; tsR(c, 0, y, W, 1, '#0e5a8a'); c.globalAlpha = 1; }
+    const r = tsRand(27); for (let i = 0; i < 30; i++) tsR(c, r() * W, r() * P, 1, 1, '#ffffff'); },   // tile glints
+  neon(c, W, H, t){ const FY = Math.round(H * .70), r = tsRand(28); for (let i = 0; i < 60; i++) tsR(c, r() * W, H * .06 + r() * (FY - H * .06), 3, 1, 'rgba(60,46,86,.6)'); },
+  spot(c, W, H, t){ const F = Math.round(H * .84); for (let x = 0; x < W; x += 18) tsR(c, x, F + 4, 1, H - F, 'rgba(60,52,90,.5)'); tsR(c, 0, F + 4, W, 1, 'rgba(120,110,170,.4)'); }   // stage boards
+};
+for (const [id, d] of Object.entries(TS_DETAIL)){ const e = TS_EXTRA[id]; if (!e) continue; const b = e.back; e.back = (c, W, H, t) => { d(c, W, H, t); b(c, W, H, t); }; }
 const TITLE_SCENES = [
   {id:'spot', name:'Spotlight', edge:'#100d19',
     draw(c, W, H, t){
@@ -5719,43 +6134,9 @@ const TITLE_SCENES = [
       for (let y = 0; y <= F + 6; y++){ const k = y / (F + 6), l = W * (.40 - .30 * k), r = W * (.60 + .30 * k); tsR(c, l, y, r - l, 1, 'rgba(255,248,230,.075)'); const l2 = W * (.46 - .2 * k), r2 = W * (.54 + .2 * k); tsR(c, l2, y, r2 - l2, 1, 'rgba(255,248,230,.035)'); }
       const rnd = tsRand(3); for (let i = 0; i < 14; i++){ const x = W * (.3 + rnd() * .4), sp = 6 + rnd() * 8, y = F - ((rnd() * F + t * sp) % (F * .9)); tsR(c, x + Math.sin(t + i) * 3, y, 1, 1, 'rgba(255,240,210,.5)'); }
       tsEllipse(c, W / 2, F + 3, W * .40, 15, '#2b2445'); tsEllipse(c, W / 2, F + 3, W * .31, 11, '#3a3160'); tsEllipse(c, W / 2, F + 3, W * .21, 7, '#4b4077');
-      tsHero(c, tsx.hero, t, W / 2, F);
+      TS_EXTRA.spot.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, F); TS_EXTRA.spot.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(8, false) + tsStart(91)},
-  {id:'city', name:'City sunset', edge:'#211a2d',
-    draw(c, W, H, t){
-      const G = Math.round(H * .70);
-      tsBands(c, W, 0, G, ['#3c2b5a', '#46305f', '#523665', '#5f3c69', '#6d436b', '#7c4a6c', '#8c526b', '#9d5b69', '#ad6566', '#bd6f62', '#cb7b5e', '#d6885b']);
-      tsBirds(c, W, t, [[40, H * .23, 5], [70, H * .21, 4], [190, H * .27, 6]], '#3a2747');
-      const sx = W * .72, sy = H * .41; tsEllipse(c, sx, sy, 46, 46, '#d98a62'); tsEllipse(c, sx, sy, 37, 37, '#f0a868'); tsEllipse(c, sx, sy, 31, 31, '#f7bf78');
-      const rnd = tsRand(11); let x = -4; while (x < W){ const w = 16 + Math.floor(rnd() * 18), top = H * (.45 + rnd() * .1); tsR(c, x, top, w, G - top, '#4f3a66'); x += w + 2; }
-      const rn2 = tsRand(29); x = -6;
-      while (x < W){ const w = 22 + Math.floor(rn2() * 22), top = H * (.52 + rn2() * .1); tsR(c, x, top, w, G - top, '#2b2041'); tsR(c, x, top, w, 2, '#3a2c52');
-        for (let wy = top + 6; wy < G - 6; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 7){ const lit = rn2() > .42; if (lit) tsR(c, wx, wy, 3, 4, Math.sin(t * .5 + wx * 3 + wy) > .97 ? '#8a6a40' : '#f4c76a'); }
-        x += w + 3; }
-      tsR(c, 0, G, W, 3, '#4b3a63'); tsR(c, 0, G + 3, W, H - G, '#221a2f');
-      tsHero(c, tsx.hero, t, W / 2, G + 4);
-    },
-    ui:() => tsTitle(7, true) + `<p class="ts-sub" style="top:16.5%">tap to begin</p>` + tsMenu('squares', 82) + tsQuiet()},
-  {id:'arcade', name:'Arcade', edge:'#040405',
-    draw(c, W, H, t){
-      tsR(c, 0, 0, W, H, '#050507'); tsEllipse(c, W / 2, H * .42, W * .5, H * .32, '#09090d');
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .64));
-      for (let y = 0; y < H; y += 2) tsR(c, 0, y, W, 1, 'rgba(0,0,0,.3)');
-    },
-    ui(d){ const m = k => d.maxes ? `${fmt(d.maxes[k])}` : '---';
-      return tsTitle(5.5, false) + tsStart(70, 'Insert coin') + `<div class="ts-hs" style="top:76.5%"><p class="ts-hs-h">- High scores -</p>
-        <p><span>Squat</span><b>${m('squat')}</b></p><p><span>Bench</span><b>${m('bench')}</b></p><p><span>Deadlift</span><b>${m('deadlift')}</b></p><p><span>Streak</span><b>${d.wk}W</b></p></div>`; }},
-  {id:'gold', name:'Golden aura', edge:'#120d08',
-    draw(c, W, H, t){
-      const F = Math.round(H * .74), cx = W / 2, cy = F - 96;
-      tsBands(c, W, 0, H, ['#07060c', '#0a080e', '#0e0b0f', '#130e10', '#18120f', '#1d150f', '#22180f', '#271b10', '#2a1d10']);
-      const p = (t % 2.4) / 2.4; c.globalAlpha = .55 * (1 - p); tsRing(c, cx, cy, Math.round(56 + p * 90), 1, '#f2c55a'); c.globalAlpha = 1;
-      tsRing(c, cx, cy, 72, 2, '#6c5222'); tsRing(c, cx, cy, 104, 2, '#6c5222'); tsRing(c, cx, cy, 130, 2, '#57421b');
-      for (let i = 0; i < 8; i++){ const a = i * Math.PI / 4 + t * .12; tsLine(c, cx + Math.cos(a) * 58, cy + Math.sin(a) * 58, cx + Math.cos(a) * 146, cy + Math.sin(a) * 146, '#cfa94f'); }
-      tsHero(c, tsx.hero, t, cx, F);
-    },
-    ui:() => tsTitle(7.5, true) + tsMenu('rings', 79.5) + tsStart(93.5)},
   {id:'dojo', name:'Dojo', edge:'#3b2418',
     draw(c, W, H, t){
       const FY = Math.round(H * .70);
@@ -5771,65 +6152,9 @@ const TITLE_SCENES = [
       tsR(c, W * .855, H * .45, 4, FY - H * .45, '#5c606e'); tsR(c, W * .95, H * .45, 4, FY - H * .45, '#5c606e'); tsR(c, W * .80, H * .51, W * .2, 3, '#a3a8b4'); tsR(c, W * .84, H * .505, 3, 5, '#2d2f36');
       tsR(c, 0, FY, W, H - FY, '#8b5a35');
       for (let y = FY + 13, row = 0; y < H; y += 13, row++){ tsR(c, 0, y, W, 2, '#6c4227'); for (let x = (row % 2) * 30; x < W; x += 60) tsR(c, x, y - 11, 2, 11, '#74482a'); }
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .80));
+      TS_EXTRA.dojo.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .80)); TS_EXTRA.dojo.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(6.4, false, 'flat') + tsMenu('planks', 84) + tsStart(93.6)},
-  {id:'manga', name:'Manga panels', edge:'#f4f3ee',
-    draw(c, W, H, t){
-      // The panels and the speed lines barely change, so they're drawn once and reused (three speed-line variants flicker)
-      const cx = W / 2, cy = H * .53, pC = [6, H * .26, W - 12, H * .545], pD = [6, H * .825, W - 12, H * .175 - 6];
-      c.drawImage(tsCache('manga-base', W, H, c => {
-        tsR(c, 0, 0, W, H, '#f4f3ee');
-        const rnd = tsRand(5); for (let i = 0; i < 46; i++){ const a = rnd() * Math.PI * 2; tsLine(c, cx + Math.cos(a) * 160, cy + Math.sin(a) * 160, cx + Math.cos(a) * 340, cy + Math.sin(a) * 340, '#222'); }
-        const box = (x, y, w, h) => { tsR(c, x, y, w, h, '#fbfbf8'); tsR(c, x, y, w, 3, '#111'); tsR(c, x, y + h - 3, w, 3, '#111'); tsR(c, x, y, 3, h, '#111'); tsR(c, x + w - 3, y, 3, h, '#111'); };
-        box(6, 6, W / 2 - 9, H * .24); box(W / 2 + 3, 6, W / 2 - 9, H * .24); box(...pC); box(...pD);
-        c.save(); c.beginPath(); c.rect(pD[0] + 3, pD[1] + 3, pD[2] - 6, pD[3] - 6); c.clip();
-        for (let y = pD[1] + 4; y < pD[1] + pD[3]; y += 4) for (let x = pD[0] + 4 + (y % 8 ? 2 : 0); x < pD[0] + pD[2]; x += 4) tsR(c, x, y, 1, 1, '#9a9a9a');
-        const bx = W / 2, by = pD[1] + pD[3] / 2, pts = [];
-        for (let i = 0; i < 28; i++){ const a = i / 28 * Math.PI * 2, r = i % 2 ? .55 : 1; pts.push([bx + Math.cos(a) * 92 * r, by + Math.sin(a) * pD[3] * .48 * r]); }
-        tsPoly(c, pts, '#111'); tsPoly(c, pts.map(([x, y]) => [bx + (x - bx) * .94, by + (y - by) * .86]), '#fbfbf8'); c.restore();
-      }), 0, 0);
-      const v = Math.floor(t * 5) % 3;
-      c.drawImage(tsCache('manga-lines' + v, W, H, c => {
-        c.beginPath(); c.rect(pC[0] + 3, pC[1] + 3, pC[2] - 6, pC[3] - 6); c.clip();
-        const rnd = tsRand(v + 1); for (let i = 0; i < 90; i++){ const a = rnd() * Math.PI * 2, r0 = 70 + rnd() * 40; tsLine(c, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * 260, cy + Math.sin(a) * 260, rnd() < .3 ? '#999' : '#1a1a1a'); }
-      }), 0, 0);
-      tsHero(c, tsx.hero, t, cx, Math.round(pC[1] + pC[3] - 22));
-    },
-    ui:d => tsTitle(6.2, false, 'flat') + `<div class="ts-vol" style="top:5.4%"><p>Vol. ${d.ri + 1}</p><p>Rank ${d.r.k}</p><p class="dim">Lv ${d.L}</p></div>` + tsStart(88.4, 'Press start!', 'ts-blink ts-ink')},
-  {id:'gate', name:'Rank gate', edge:'#17141f',
-    draw(c, W, H, t){
-      const top = H * .22, R = W * .44, cx = W / 2, cy = top + R, FL = Math.round(H * .86);
-      tsBands(c, W, 0, H, ['#16131e', '#18151f', '#1b1723', '#1e1a27', '#211d2b', '#24202f', '#27223a', '#2b2542']);
-      tsEllipse(c, cx, cy, R + 6, R + 6, '#1a1724'); tsR(c, cx - R - 6, cy, 2 * R + 12, FL - cy, '#1a1724');
-      tsEllipse(c, cx, cy, R, R, '#2c2740'); tsR(c, cx - R, cy, 2 * R, FL - cy, '#2c2740');
-      const d0 = H * .50; tsR(c, W * .17, d0, W * .66, FL - d0, '#3a3552'); for (let y = d0 + 18; y < FL; y += 22) tsR(c, W * .19, y, W * .62, 2, '#4b4566'); tsR(c, W / 2 - 1, d0, 2, FL - d0, '#221e34'); tsR(c, W * .17, d0, W * .66, 3, '#4f4970');
-      tsR(c, 0, FL, W, H - FL, '#231e33'); tsR(c, 0, FL, W, 2, '#352f4c');
-      const cur = tsx.ri, rr = R - 26;
-      RANKS.forEach((rk, i) => { const a = Math.PI - i * Math.PI / 8, x = cx + Math.cos(a) * rr, y = cy - Math.sin(a) * rr;
-        if (i === cur){ tsEllipse(c, x, y, 17, 17, `rgba(242,201,76,${(.28 + Math.sin(t * 3) * .1).toFixed(3)})`); tsEllipse(c, x, y, 13, 13, '#f2c94c'); }
-        else if (i < cur) tsEllipse(c, x, y, 12, 12, '#7a68ae');
-        else { tsEllipse(c, x, y, 12, 12, '#55506e'); tsEllipse(c, x, y, 10, 10, '#2c2740'); }
-        c.fillStyle = i === cur ? '#2a1d05' : i < cur ? '#f1edff' : '#6c6787'; c.font = `${rk.k.length > 2 ? 11 : rk.k.length > 1 ? 13 : 16}px "Jersey 10", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rk.k, Math.round(x), Math.round(y) + 1); });
-      for (const tx of [W * .055, W * .945]){ const ty = H * .62, fl = Math.sin(t * 9 + tx) * 1.2;
-        tsEllipse(c, tx, ty - 6, 20, 20, `rgba(255,150,60,${(.18 + Math.sin(t * 11 + tx) * .04).toFixed(3)})`); tsR(c, tx - 2, ty, 4, 26, '#6b4a2c');
-        tsEllipse(c, tx + fl * .5, ty - 6, 5, 9, '#ff8a2a'); tsEllipse(c, tx + fl, ty - 4, 3, 6, '#ffd36e'); }
-      tsHero(c, tsx.hero, t, cx, FL);
-    },
-    ui:d => tsTitle(3.6, true) + `<p class="ts-rk ts-o" style="top:88.3%">${d.r.k} Rank · ${esc(d.r.t)}</p>` + tsStart(92.8)},
-  {id:'select', name:'Hero select', edge:'#1a1c30',
-    draw(c, W, H, t){
-      tsBands(c, W, 0, H, ['#171a30', '#191b32', '#1c1c35', '#1f1d38', '#221e3a', '#251f3c', '#28203e', '#2b2140']);
-      const F = Math.round(H * .50);
-      [['male', W * .27], ['female', W * .73]].forEach(([g, x]) => { const on = tsx.sel === g;
-        if (on){ const L = x - W * .235, T = H * .115, w = W * .47, h = H * .465; tsR(c, L, T, w, 2, '#4b8fe6'); tsR(c, L, T + h - 2, w, 2, '#4b8fe6'); tsR(c, L, T, 2, h, '#4b8fe6'); tsR(c, L + w - 2, T, 2, h, '#4b8fe6'); }
-        tsEllipse(c, x, F + 3, 46, 11, on ? '#3d73d6' : '#3b3a4d'); tsEllipse(c, x, F + 3, 38, 7, on ? '#1e3670' : '#262534');
-        tsHero(c, tsx.both && tsx.both[g], t, x, F, {alpha:on ? 1 : .55}); });
-    },
-    ui(d){ const lab = g => `<button type="button" class="ts-pick" data-ts="pick" data-g="${g}" aria-pressed="${d.g === g}" style="left:${g === 'male' ? 3 : 52}%"><span>${GENDERS[g].label}</span></button>`;
-      return `<h1 class="ts-title one ts-o" style="top:2.4%"><span class="a">Training Arc</span></h1><p class="ts-sub ts-o" style="top:8.6%">Choose your hero</p>` + lab('male') + lab('female') +
-        `<div class="ts-panel" style="top:62.5%"><p><span>Rank</span><b>${d.r.k} · ${esc(d.r.t)}</b></p><p><span>Streak</span><b>${d.wk} ${d.wk === 1 ? 'week' : 'weeks'}</b></p><p><span>Workouts</span><b>${d.logs}</b></p>
-        <p><span>Next rank</span><b>${d.n ? `${d.n.k} · ${d.pct}%` : 'Max'}</b></p><i><em style="width:${d.pct}%"></em></i></div><button type="button" class="ts-go" data-ts="select" style="top:89.6%">Select</button>`; }},
   {id:'track', name:'Track', edge:'#c4553b',
     draw(c, W, H, t){
       const HZ = Math.round(H * .52);
@@ -5842,7 +6167,7 @@ const TITLE_SCENES = [
       const vx = W / 2, vy = HZ - 60;
       for (let k = -7; k <= 7; k++){ const bx = W / 2 + k * 44; for (let y = HZ; y < H; y++){ const x = vx + (bx - vx) * (y - vy) / (H - vy); tsR(c, x, y, y > H * .8 ? 2 : 1, 1, '#f5e9df'); } }
       const sl = Math.round(H * .855); for (let x = 0; x < W; x += 12) tsR(c, x, sl, 7, 4, '#f7efe6'); tsR(c, 0, sl + 6, W, 2, '#f7efe6');
-      tsHero(c, tsx.hero, t, W / 2, sl + 2);
+      TS_EXTRA.track.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, sl + 2); TS_EXTRA.track.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(8.5, false) + tsStart(93, 'On your mark', 'ts-pill')},
   {id:'neon', name:'Neon rain', edge:'#120e1c',
@@ -5852,7 +6177,7 @@ const TITLE_SCENES = [
       tsR(c, 0, FY, W, H - FY, '#110d1a'); tsR(c, 0, FY, W, 2, '#2a2140');
       tsR(c, W * .15, FY + 8, W * .25, H * .17, 'rgba(80,130,220,.16)'); tsR(c, W * .60, FY + 8, W * .26, H * .17, 'rgba(210,80,190,.14)');
       tsHero(c, tsx.hero, t, W / 2, FY, {reflect:true, alpha:.3});
-      tsHero(c, tsx.hero, t, W / 2, FY);
+      TS_EXTRA.neon.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, FY); TS_EXTRA.neon.front(c, W, H, t); tsVignette(c, W, H);
       const rnd = tsRand(17); for (let i = 0; i < 6; i++){ const x = W * (.1 + rnd() * .8), y = FY + 8 + rnd() * (H - FY - 14), ph = rnd(), p = ((t / 1.6) + ph) % 1; c.globalAlpha = 1 - p; tsOval(c, x, y, 3 + p * 12, 1 + p * 3, '#7d79a8'); c.globalAlpha = 1; }
       const r2 = tsRand(23); for (let i = 0; i < 90; i++){ const x0 = r2() * (W + 60), sp = 210 + r2() * 90, y = ((r2() * H + t * sp) % (H + 20)) - 10, x = ((x0 - y * .18) % (W + 40) + W + 40) % (W + 40) - 20;
         c.globalAlpha = .55; tsR(c, x, y, 1, 4, '#8f8ad8'); tsR(c, x - 1, y + 4, 1, 4, '#8f8ad8'); c.globalAlpha = 1; }
@@ -5870,7 +6195,7 @@ const TITLE_SCENES = [
       tsPoly(c, [[-10, H + 2], [W / 2 - 22, F + 1], [W / 2 + 22, F + 1], [W + 10, H + 2]], '#3b3450');
       tsPoly(c, [[W / 2 - 22, F + 1], [W / 2 + 22, F + 1], [W / 2 + 40, F + 24], [W / 2 + 27, F + 19], [W / 2 + 15, F + 27], [W / 2 + 3, F + 20], [W / 2 - 10, F + 28], [W / 2 - 24, F + 21], [W / 2 - 40, F + 25]], '#e6e1ef');
       const px = W / 2 + 34; tsR(c, px, F - 40, 2, 44, '#5b4a3a'); for (let i = 0; i < 16; i++) tsR(c, px + 2 + i, F - 40 + Math.sin(t * 6 - i * .5) * 1.6 * (i / 16), 1, 10, i > 13 ? '#b8322c' : '#d8433b');
-      tsHero(c, tsx.hero, t, W / 2, F + 2);
+      TS_EXTRA.peak.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, F + 2); TS_EXTRA.peak.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(9, false) + tsStart(92)},
   {id:'falls', name:'Waterfall', edge:'#2a2d31',
@@ -5887,34 +6212,9 @@ const TITLE_SCENES = [
       for (let i = 0; i < 4; i++){ const p = ((t / 2.2) + i / 4) % 1; c.globalAlpha = (1 - p) * .9; tsOval(c, W / 2, H * .875, 24 + p * 70, 4 + p * 12, '#86c0cc'); c.globalAlpha = 1; }
       tsEllipse(c, W / 2, H * .875, 44, 7, '#21404a');
       for (const [x0, s] of [[W * .32, 1], [W * .68, -1], [W * .5, 1]]){ const x = x0 + Math.sin(t * .6 * s) * 8; tsEllipse(c, x, PY - 2, 34, 9, 'rgba(240,248,250,.32)'); tsEllipse(c, x + 10 * s, PY + 4, 26, 7, 'rgba(240,248,250,.22)'); }
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .872));
+      TS_EXTRA.falls.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .872)); TS_EXTRA.falls.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(9.5, false) + tsStart(93)},
-  {id:'vs', name:'You vs past you', edge:'#2c3e8f',
-    draw(c, W, H, t){
-      const ys = x => H * .63 - (x / W) * H * .22;
-      tsR(c, 0, 0, W, H, '#2c3e8f'); tsPoly(c, [[0, ys(0)], [W, ys(W)], [W, H], [0, H]], '#8a1f33');
-      for (let y = 0; y < H; y += 6) tsR(c, 0, y, W, 1, 'rgba(255,255,255,.05)');
-      tsHero(c, tsx.past, t + .4, W * .68, Math.round(H * .935), {tint:'rgba(36,6,14,.82)'});
-      tsHero(c, tsx.hero, t, W * .29, Math.round(H * .41));
-      const pts = []; for (let x = -10, i = 0; x <= W + 20; x += 26, i++) pts.push([x, ys(x) + (i % 2 ? -9 : 7)]);
-      for (let i = 0; i + 1 < pts.length; i++){ tsLine(c, pts[i][0], pts[i][1] + 1, pts[i + 1][0], pts[i + 1][1] + 1, '#1b1630', 4); tsLine(c, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], '#ffffff', 3); }
-    },
-    ui:d => `<h1 class="ts-title one ts-o" style="top:1.6%"><span class="a">Training Arc</span></h1><p class="ts-you ts-o" style="top:10%">You</p><p class="ts-vs ts-o" style="top:43.5%" aria-hidden="true">VS</p><p class="ts-past ts-o" style="top:59.5%">Past you</p>${d.rv.any ? `<p class="ts-score ts-o" style="top:66.5%">This month ${d.rv.w}–${d.rv.l}</p>` : ""}` + tsStart(94)},
-  {id:'notes', name:'Notebook', edge:'#f8f4e6',
-    draw(c, W, H, t){
-      tsR(c, 0, 0, W, H, '#f8f4e6');
-      for (let y = 38; y < H; y += 16) tsR(c, 0, y, W, 1, '#b8cde5');
-      tsR(c, W * .115, 0, 1, H, '#e38787'); tsR(c, W * .115 + 2, 0, 1, H, '#efb3b3');
-      for (let y = 34; y < H; y += 64){ tsEllipse(c, W * .05, y, 6, 6, '#e3ddcb'); tsEllipse(c, W * .05, y, 4, 4, '#d6cfbb'); }
-      const sx = W * .815, sy = H * .07, s = 1 + Math.sin(t * 2) * .06, pts = [];
-      for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 5 : 12) * s; pts.push([sx + Math.cos(a) * r, sy + Math.sin(a) * r]); }
-      for (let i = 0; i < 10; i++) tsLine(c, pts[i][0], pts[i][1], pts[(i + 1) % 10][0], pts[(i + 1) % 10][1], '#e2ac34');
-      const h = tsHero(c, tsx.hero, t, W / 2, Math.round(H * .695));
-      if (h){ const y = h.dy + h.b.t - 4; tsR(c, W / 2 - 23, y, 46, 11, 'rgba(247,222,122,.62)'); tsR(c, W / 2 - 23, y, 46, 1, 'rgba(230,200,90,.7)'); }
-    },
-    ui:() => tsTitle(8, false, 'flat') + tsMenu('notes', 72.5) + tsQuiet()},
-  // ---------- Places people train ----------
   {id:'irongym', name:'Iron gym', edge:'#141318',
     draw(c, W, H, t){
       const F = Math.round(H * .80), my = Math.round(H * .36), mh = Math.round(H * .28);
@@ -5939,7 +6239,7 @@ const TITLE_SCENES = [
       for (let y = F + 14; y < H; y += 24) tsR(c, 0, y, W, 1, '#25252c'); for (let x = 0; x < W; x += 48) tsR(c, x, F, 1, H - F, '#25252c');
       const rnd = tsRand(5); for (let i = 0; i < 18; i++){ const x = rnd() * W, y = (rnd() * F + t * (4 + rnd() * 6)) % F; tsR(c, x + Math.sin(t + i) * 2, F - y, 1, 1, 'rgba(240,240,255,.35)'); }   // chalk dust
       tsEllipse(c, W / 2, F + 8, W * .24, 7, '#0e0e12');
-      tsHero(c, tsx.hero, t, W / 2, F + 8);
+      TS_EXTRA.irongym.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, F + 8); TS_EXTRA.irongym.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(92)},
   {id:'boxing', name:'Boxing gym', edge:'#1a0f10',
@@ -5961,7 +6261,7 @@ const TITLE_SCENES = [
       for (const px of [W * .04, W * .96]) tsR(c, px - 3, F - H * .3, 6, H * .26, '#d8d8e0');
       const cols = ['#d83a3a', '#f0f0f0', '#3a5ad8'];
       for (let i = 0; i < 3; i++){ const y = F - H * .27 + i * H * .07; for (let x = 0; x < W; x += 2) tsR(c, x, y + Math.sin(Math.PI * x / W) * (5 + Math.sin(t * 2 + i)), 2, 3, cols[i]); }
-      tsHero(c, tsx.hero, t, W / 2, F + 10);
+      TS_EXTRA.boxing.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, F + 10); TS_EXTRA.boxing.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(92, 'Round one')},
   {id:'garage', name:'Garage gym', edge:'#1b1a1f',
@@ -5978,7 +6278,7 @@ const TITLE_SCENES = [
       for (let x = 2; x < W; x += 14){ const y = D + 5 + Math.sin(x / W * Math.PI) * 8, on = Math.sin(t * 2 + x) > -.6; tsR(c, x + 1, y, 1, 2, '#2a2a2a'); tsR(c, x, y + 2, 3, 3, on ? '#ffd27a' : '#7a6030'); }   // string lights
       tsR(c, W * .3, H * .44, 4, F - H * .44, '#2a2a30'); tsR(c, W * .7 - 4, H * .44, 4, F - H * .44, '#2a2a30'); tsR(c, W * .28, H * .44, W * .44, 4, '#2a2a30'); tsR(c, W * .2, H * .55, W * .6, 3, '#c8ccd8');   // half rack
       tsR(c, 0, F, W, H - F, '#8a8680'); tsR(c, 0, F, W, 2, '#6a6660'); for (let x = W / 3; x < W; x += W / 3) tsR(c, x, F, 1, H - F, '#77736d'); tsEllipse(c, W * .24, F + H * .1, 22, 5, '#7c7871');
-      tsHero(c, tsx.hero, t, W / 2, F + 10);
+      TS_EXTRA.garage.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, F + 10); TS_EXTRA.garage.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(92, 'Garage open')},
   {id:'beach', name:'Beach workout', edge:'#d8a86a',
@@ -5997,7 +6297,7 @@ const TITLE_SCENES = [
       const tx = W * .86, ty = H * .4;   // palm tree
       for (let y = ty; y < H * .84; y += 4) tsR(c, tx + Math.sin((y - ty) / 40) * 6, y, 7, 4, (y / 4 | 0) % 2 ? '#8a5a30' : '#6a4220');
       for (const a of [-2.7, -2.1, -1.3, -.6, -3.05]){ const len = 40 + (a * 7 % 6), ex = tx + 3 + Math.cos(a) * len, ey = ty + Math.sin(a) * len * .55 + 14 + Math.sin(t * 1.5 + a) * 2; tsLine(c, tx + 3, ty, ex, ey, '#3a8a40', 3); }
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86));
+      TS_EXTRA.beach.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86)); TS_EXTRA.beach.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(93, 'Hit the sand', 'ts-pill')},
   {id:'park', name:'Park bars', edge:'#3d6e3a',
@@ -6015,7 +6315,7 @@ const TITLE_SCENES = [
       const ux = W * .7, uw = W * .2, ut = H * .44;   // pull-up frame
       tsR(c, ux, ut, 4, G + H * .12 - ut, '#3a4250'); tsR(c, ux + uw, ut, 4, G + H * .12 - ut, '#3a4250'); tsR(c, ux - 3, ut, uw + 10, 3, '#9aa4b4');
       tsBirds(c, W, t, [[90, H * .3, 4], [200, H * .27, 5]], '#3a4a5a');
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86));
+      TS_EXTRA.park.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86)); TS_EXTRA.park.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(93, 'Get outside', 'ts-pill')},
   {id:'court', name:'Street court', edge:'#1c1424',
@@ -6037,7 +6337,7 @@ const TITLE_SCENES = [
       tsR(c, hx - 9, hy - 7, 18, 2, '#d83a3a'); tsR(c, hx - 9, hy - 7, 2, 12, '#d83a3a'); tsR(c, hx + 7, hy - 7, 2, 12, '#d83a3a');
       tsR(c, hx - 11, hy + 10, 22, 2, '#f08a3a'); const sw = Math.sin(t * 2) * 1;
       for (let i = 0; i < 6; i++) tsLine(c, hx - 10 + i * 4, hy + 12, hx - 7 + i * 3 + sw, hy + 24, '#f0f0f4');
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .88));
+      TS_EXTRA.court.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .88)); TS_EXTRA.court.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(5.5, false) + tsStart(92.5)},
   {id:'stadium', name:'Stadium lights', edge:'#0b1a10',
@@ -6055,7 +6355,7 @@ const TITLE_SCENES = [
       tsR(c, 0, F - 3, W, 3, '#e8e8f0');
       for (let y = F, k = 0; y < H; y += 12, k++) tsR(c, 0, y, W, 12, k % 2 ? '#2f7a3a' : '#368844');   // turf, mowed stripes
       for (let k = -4; k <= 4; k++){ const x0 = W / 2 + k * 30, x1 = W / 2 + k * 70; tsLine(c, x0, F, x1, H, 'rgba(255,255,255,.55)'); }
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86));
+      TS_EXTRA.stadium.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86)); TS_EXTRA.stadium.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(93, 'Kick off')},
   {id:'trail', name:'Mountain trail', edge:'#2c3a36',
@@ -6071,7 +6371,7 @@ const TITLE_SCENES = [
       tsPoly(c, [[W * .47, G], [W * .53, G], [W * .82, H], [W * .18, H]], '#a8865a'); tsPoly(c, [[W * .49, G], [W * .51, G], [W * .6, H], [W * .4, H]], '#b8966a');   // the trail
       const pine = (x, y, s, col) => { for (let i = 0; i < 4; i++) tsPoly(c, [[x, y - s * (1 - i * .22)], [x - s * (.25 + i * .1), y - s * (.55 - i * .2)], [x + s * (.25 + i * .1), y - s * (.55 - i * .2)]], col); tsR(c, x - 2, y - s * .1, 4, s * .12, '#3a2a1a'); };
       for (const [x, s] of [[W * .04, 120], [W * .16, 90], [W * .86, 110], [W * .97, 140], [W * .28, 60], [W * .72, 66]]) pine(x, G + s * .35, s, s > 100 ? '#1e3a2a' : '#2c4e36');
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86));
+      TS_EXTRA.trail.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .86)); TS_EXTRA.trail.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(93, 'Hit the trail', 'ts-pill')},
   {id:'pool', name:'Swim lanes', edge:'#0a2e4a',
@@ -6086,7 +6386,7 @@ const TITLE_SCENES = [
       for (let l = 1; l < 4; l++){ const y = P + (D - P) * l / 4, sc = (t * 10) % 12; for (let x = -12 + sc; x < W; x += 12){ tsR(c, x, y, 6, 3, '#e83a3a'); tsR(c, x + 6, y, 6, 3, '#f4f4f8'); } }   // lane ropes
       tsR(c, 0, D, W, H - D, '#e8eef2'); tsR(c, 0, D, W, 3, '#b8c8d0'); for (let x = 0; x < W; x += 16) tsR(c, x, D, 1, H - D, '#d0dce2');
       for (let i = 0; i < 4; i++){ const bx = W * (.12 + i * .25) - 10; tsR(c, bx, D - 10, 20, 10, '#2a3a4a'); tsR(c, bx, D - 10, 20, 3, '#4a6a8a'); tsR(c, bx + 7, D - 6, 6, 4, '#f4f4f8'); }   // starting blocks
-      tsHero(c, tsx.hero, t, W / 2, Math.round(H * .9));
+      TS_EXTRA.pool.back(c, W, H, t); tsHero(c, tsx.hero, t, W / 2, Math.round(H * .9)); TS_EXTRA.pool.front(c, W, H, t); tsVignette(c, W, H);
     },
     ui:() => tsTitle(7, false) + tsStart(92.5, 'Dive in')}
 ];
@@ -6119,7 +6419,43 @@ function tsLoop(now){
   if (reduceMotion ? !tsx.dirty : (now - tsx.last < 50 && !tsx.dirty)) return;   // about 20 frames a second is plenty for pixel art
   tsx.last = now; tsx.dirty = false;
   const c = tsx.ctx; c.imageSmoothingEnabled = false;
-  tsx.sc.draw(c, tsx.W, tsx.H, reduceMotion ? 0 : (now - tsx.t0) / 1000);
+  const tt = reduceMotion ? 0 : (now - tsx.t0) / 1000;
+  tsx.sc.draw(c, tsx.W, tsx.H, tt); tsAtmos(c, tsx.W, tsx.H, tt, tsx.sc.id);
+}
+// The world around the scene: the real time of day on the open-sky scenes (pink dawn, orange dusk, night with stars
+// and fireflies), weather that changes day to day (rain, and snow in winter), and an aura of sparks in your rank's
+// color rising around the hero (more the higher you rank). window.TS_FORCE = {hour, weather} tries a look out.
+const TS_SKY = ['track', 'beach', 'park', 'trail'];
+const TS_WEATHER_OK = {track:'rs', beach:'r', park:'rs', trail:'rs', court:'rs', stadium:'rs'};
+function tsLook(id){
+  const F = window.TS_FORCE || {}, d = new Date(), h = F.hour != null ? F.hour : d.getHours();
+  const day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) + d.getFullYear() * 400, r = tsRand(day * 31 + 7)(), winter = [11, 0, 1].includes(d.getMonth());
+  let w = F.weather || (winter ? (r < .35 ? 'snow' : r < .5 ? 'rain' : 'clear') : (r < .22 ? 'rain' : 'clear'));
+  const ok = TS_WEATHER_OK[id] || ''; if ((w === 'rain' && !ok.includes('r')) || (w === 'snow' && !ok.includes('s'))) w = 'clear';
+  const tod = !TS_SKY.includes(id) ? 'day' : (h >= 20 || h < 5) ? 'night' : h < 8 ? 'dawn' : h >= 17 ? 'dusk' : 'day';
+  return {tod, w};
+}
+function tsAtmos(c, W, H, t, id){
+  if (!tsx.look) tsx.look = tsLook(id);
+  const {tod, w} = tsx.look, hb = tsx.hb;
+  if (tod !== 'day'){   // the light of the hour over the whole scene, then the hero lit again on top
+    c.globalAlpha = tod === 'night' ? .5 : .2; tsR(c, 0, 0, W, H, tod === 'night' ? '#0a0f30' : tod === 'dusk' ? '#ff7a3a' : '#ff9ac8'); c.globalAlpha = 1;
+    if (tod === 'night'){ tsStars(c, W, H * .4, t, 50, 91, ['#ffffff', '#6a70a8']); tsEllipse(c, W * .82, H * .1, 9, 9, '#f4eed8'); tsEllipse(c, W * .82 + 4, H * .1 - 2, 8, 8, 'rgba(10,15,48,.85)');
+      if (id === 'park' || id === 'trail'){ const rnd = tsRand(5); for (let i = 0; i < 14; i++){ const x = rnd() * W + Math.sin(t * .7 + i) * 12, y = H * (.55 + rnd() * .4) + Math.cos(t * .9 + i * 2) * 8, on = Math.sin(t * 2.4 + i * 1.7) > .1;
+        if (on){ c.globalAlpha = .35; tsEllipse(c, x, y, 3, 3, '#e8ff6a'); c.globalAlpha = 1; tsR(c, x, y, 1, 1, '#f8ffb0'); } } } }
+    if (hb){ c.globalAlpha = tod === 'night' ? .82 : .9; tsHero(c, hb.fr, t, hb.x, hb.feet, {alpha:tod === 'night' ? .82 : .9}); c.globalAlpha = 1; }
+  }
+  if (w === 'rain'){ c.globalAlpha = .12; tsR(c, 0, 0, W, H, '#2a3448'); c.globalAlpha = 1;
+    const rnd = tsRand(41); for (let i = 0; i < 80; i++){ const x0 = rnd() * (W + 40), sp = 260 + rnd() * 80, y = ((rnd() * H + t * sp) % (H + 20)) - 10, x = ((x0 - y * .2) % (W + 40) + W + 40) % (W + 40) - 20;
+      c.globalAlpha = .5; tsR(c, x, y, 1, 5, '#c8d4f0'); c.globalAlpha = 1; }
+    for (let i = 0; i < 12; i++){ const r = tsRand(i * 11 + Math.floor(t * 5)); const x = r() * W, y = H * (.7 + r() * .28); tsR(c, x - 1, y, 3, 1, 'rgba(220,230,255,.6)'); tsR(c, x, y - 1, 1, 1, 'rgba(220,230,255,.6)'); } }
+  else if (w === 'snow'){ const rnd = tsRand(43); for (let i = 0; i < 70; i++){ const x0 = rnd() * W, sp = 14 + rnd() * 18, ph = rnd() * 6.3, big = rnd() < .3, y = (rnd() * H + t * sp) % (H + 6) - 3, x = (x0 + Math.sin(t * .8 + ph) * 8 + W) % W;
+      tsR(c, x, y, big ? 2 : 1, big ? 2 : 1, '#ffffff'); }
+    c.globalAlpha = .55; tsR(c, 0, H - 4, W, 4, '#f4f8ff'); c.globalAlpha = 1; }
+  if (hb){ const ri = rankIdx(), n = ri < 3 ? 0 : ri < 5 ? 6 : ri < 7 ? 12 : 20;   // rank aura: from C-Rank up
+    if (n){ const col = tsx.rc || (tsx.rc = (getComputedStyle(document.documentElement).getPropertyValue('--rank-' + RANKS[ri].k.toLowerCase()) || '#ffd23f').trim()), hgt = hb.feet - hb.top, rnd = tsRand(ri * 17 + 3);
+      for (let i = 0; i < n; i++){ const ph = rnd(), k = ((t * (.35 + rnd() * .25)) + ph) % 1, side = rnd() < .5 ? -1 : 1, x = hb.x + side * (8 + rnd() * 22) + Math.sin(t * 2 + i) * 2, y = hb.feet - k * hgt * 1.1;
+        c.globalAlpha = (1 - k) * .9; tsR(c, x, y, k < .3 ? 2 : 1, k < .3 ? 2 : 1, col); c.globalAlpha = 1; } } }
 }
 function openTitle(id){
   const want = id && id !== 'shuffle' ? id : S.prefs.title !== 'shuffle' ? S.prefs.title : null;
@@ -6131,11 +6467,12 @@ function openTitle(id){
   el.dataset.s = sc.id; el.style.setProperty('--ts-edge', sc.edge);
   document.getElementById('tsUi').innerHTML = sc.ui(tsData());
   el.hidden = false; document.documentElement.classList.add('ts-lock'); behind().forEach(x => x.inert = true); document.getElementById('welcome').inert = true;
-  tsSize(); tsLoad(); tsx.raf = requestAnimationFrame(tsLoop);
+  tsSize(); tsLoad(); tsx.look = null; tsx.raf = requestAnimationFrame(tsLoop);
   el.focus({preventScroll:true});
 }
 function closeTitle(act){
   if (!tsx) return;
+  bootDraw();
   cancelAnimationFrame(tsx.raf); tsx.el.hidden = true; tsx = null; document.documentElement.classList.remove('ts-lock');
   if (!profileChosen){ openProfiles(act, false); return; }   // first time past the title this launch: choose whose training this is
   const wel = document.getElementById('welcome'); wel.inert = false;
@@ -6297,7 +6634,7 @@ function gatesHTML(){
 let arcFoe = null;   // the boss being fought on this boss day, so every message names the same opponent
 // Once every boss is beaten, boss days rematch one of two bosses that suit the arc's rank, switching each week
 // (E-Rank: Couch Golem or Iron Slime ... A-Rank: Shadow Self or Gravity Dragon, S-Rank: Gravity Dragon or Final Rep God)
-const FOE_BAND = {E:[0, 1], D:[1, 2], C:[2, 3], B:[3, 4], A:[5, 6], S:[6, 7]};
+const FOE_BAND = {E:[0, 1], D:[1, 2], C:[2, 3], B:[3, 4], A:[5, 6], S:[6, 7], SS:[7, 7], SSS:[7, 7]};
 const arcFoeNow = () => { const L = bossList(); if (!L.length) return null; const nb = nextBoss(); if (nb) return nb;
   const band = FOE_BAND[prog().rank] || FOE_BAND.C, wk = Math.floor(fromYmd(weekStart(todayIso())).getTime() / (7 * 864e5));
   return L[Math.min(L.length - 1, band[wk % 2])]; };
@@ -6657,7 +6994,8 @@ const bigThree = () => ['squat', 'bench', 'deadlift'].reduce((t, l) => t + toLb(
 const CLUBS = [500, 750, 1000, 1200, 1500, 2000];
 const clubOf = tot => [...CLUBS].reverse().find(c => tot >= c - .5) || 0;
 const clubLabel = c => S.unit === 'kg' ? `${fmt(Math.round(c / 2.20462 / 5) * 5)} kg` : `${fmt(c)} lb`;
-const arcsCleared = () => [...new Set(S.log.filter(l => l.boss).map(l => l.rank))].sort((a, b) => 'EDCBAS'.indexOf(a) - 'EDCBAS'.indexOf(b));
+const arcsCleared = () => [...new Set(S.log.filter(l => l.boss).map(l => l.rank))].sort((a, b) => ARC_RANKS.indexOf(a) - ARC_RANKS.indexOf(b));
+const ARC_RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
 
 // Medals are weight plates made of their tier's material: brushed bronze, silver, gold and platinum, cut
 // diamond, ruby and emerald, glowing amethyst for Mythic, obsidian with a gold rim for Legend. Locked ones are
@@ -6797,7 +7135,7 @@ function flairSVG(id, o = {}){
     return s(`<polygon points="70,0 92,0 120,112 52,112" fill="rgba(255,240,200,.08)"/><polygon points="128,0 146,0 168,112 104,112" fill="rgba(255,240,200,.07)"/><g transform="translate(0 ${-up})">
     <rect x="62" y="96" width="30" height="18" fill="#c9ccd6"/><rect x="92" y="88" width="34" height="26" fill="#ffd23f"/><rect x="126" y="100" width="28" height="14" fill="#cd8a4a"/>
     <rect x="92" y="88" width="34" height="3" fill="#fff3b0"/><text x="109" y="106" text-anchor="middle" font-size="12" fill="#5a3f00" style="font-family:var(--display)">1</text><text x="77" y="109" text-anchor="middle" font-size="9" fill="#4a4d58" style="font-family:var(--display)">2</text><text x="140" y="110" text-anchor="middle" font-size="9" fill="#5a3010" style="font-family:var(--display)">3</text></g>`); }
-  if (id === 'banners'){ const ks = arcsCleared(), col = {E:'#8a8fa0', D:'#3ddc97', C:'#4cc3ff', B:'#b98cff', A:'#ff4d7d', S:'#ffd23f'};
+  if (id === 'banners'){ const ks = arcsCleared(), col = {E:'#8a8fa0', D:'#3ddc97', C:'#4cc3ff', B:'#b98cff', A:'#ff4d7d', S:'#ffd23f', SS:'#ff5c9a', SSS:'#f3effb'};
     const left = at === 'L', y = at === 'R' ? 42 : at === 'L' ? 66 : 6, max = at === 'TR' ? 5 : 3, list = ks.slice(-max);
     const xAt = i => left ? 8 + inset + i * 22 : 178 - inset - i * 22, rodX = left ? 4 + inset : xAt(list.length - 1) - 4;
     return s(`<rect x="${rodX}" y="${y}" width="${list.length * 22 + 4}" height="2" fill="#6b5a3a"/>${list.map((k, i) => { const x = xAt(i); return `<g class="fl-sway" style="animation-delay:${i * .3}s"><rect x="${x}" y="${y + 2}" width="16" height="30" fill="${col[k]}"/><polygon points="${x},${y + 32} ${x + 16},${y + 32} ${x + 8},${y + 25}" fill="rgba(0,0,0,.35)"/><text x="${x + 8}" y="${y + 20}" text-anchor="middle" font-size="11" fill="#14101f" style="font-family:var(--display)">${k}</text></g>`; }).join('')}`); }
@@ -8330,6 +8668,39 @@ const TIPS = {
 };
 const tipKey = n => n.split(' · ')[0].replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
 const cuesFor = name => TIPS[tipKey(name)] || CUES.find(([re]) => re.test(name))[1];
+// Pro tips: the coaching details that take a lift from "fine" to great, shown under the basics in Form tips.
+// Matched like CUES (most specific family first); the last group fits anything.
+const PRO = [
+  [/hundred|roll-up|roll-down|rollover|teaser|criss-cross|\bsaw\b|swimming|swan|corkscrew|jackknife|boomerang|rocker|rocking|rolling like|\bseal\b|mermaid|spine stretch|spine twist|leg circles|single-leg stretch|double-leg stretch|single-leg kick|double-leg kick|\bcrab\b|\bstar\b|control balance|side kick|side bend|bridge kick|hip twist|pelvic curl|pilates/i, ['When your legs are off the mat, imprint: low back gently pressed down. When the feet are down, find neutral: a small natural curve.', 'Exhale to deepen the scoop (navel to spine, ribs knitting together); inhale to lengthen without losing it.', 'Initiate every move from the powerhouse (deep abs, glutes, inner thighs). If the neck or hip flexors take over, shorten the lever: bend the knees or lower the head.', 'Precision first, then flow: once a move is clean, link it to the next without resting.']],
+  [/warm-up|cool-down|mobility|stretch|flow|foam roll|breath|child's pose|cat-cow/i, ['Warm up the movements, not just the body: finish with a few reps of today\'s first exercise at an easy pace.', 'Stiff joint? Two or three slow, controlled reps at the end of your range does more than a long static hold before lifting.', 'Save long static stretching for after training or rest days; before heavy sets, keep stretches short and moving.']],
+  [/opener|second attempt|third attempt|test/i, ['Same routine before every attempt: chalk, breath, setup, go. Routine beats hype.', 'Rest 3 to 5 minutes between attempts so the nervous system is fresh.', 'A new max only counts if the form held. A grinder with the hips shooting up is a sign to stay at the last weight.']],
+  [/jump(?! rope)|hop|bound|plyo|clap/i, ['Every rep is max effort. When height or speed drops, the set is over.', 'Swing the arms hard: a good arm swing adds real height.', 'For depth jumps, use the highest box that still lets you jump higher, not lower, than without it.']],
+  [/lunge|split squat|step-up|pistol|shrimp|cossack/i, ['A slight forward lean puts more work on the glute; staying upright puts more on the quad.', 'Lower the back knee straight down, not forward, and keep the front heel planted.', 'Start each set with your weaker leg and match its reps on the strong side.']],
+  [/squat|leg press|hack/i, ['Brace 360°: breathe into your belly and sides, lock it, and hold it through the bottom. Exhale near the top.', 'Screw your feet into the floor (spread the floor) to switch on the hips, and keep the whole foot planted: big toe, little toe, heel.', 'The bar or weight stays over mid-foot the whole rep. If it drifts forward, you\'re folding over, so slow down and own the bottom.', 'Weak out of the bottom? Pause squats (2 seconds) and tempo squats (3 seconds down) fix it fast.', 'Film from the side at hip height now and then to check depth and bar path.']],
+  [/deadlift|rdl|kettlebell swing|good morning|pull-through|back extension|hyper/i, ['Pull the slack out of the bar before it leaves the floor: arms long, lats tight, hips set, then push the floor away.', 'Think "leg press the floor" until the bar passes your knees, then drive the hips through to the bar.', 'Lock out with the glutes, ribs down. Leaning back at the top adds stress, not strength.', 'Reset each rep on heavy sets instead of bouncing off the floor; touch-and-go is for lighter volume work.', 'On RDLs, knees soft and fixed: push the hips back until the hamstrings stop you, bar sliding down the thighs.', 'Grip failing first? Use straps on top sets, or a hook grip. Switch which hand is under on a mixed grip from set to set.']],
+  [/dip/i, ['Lean forward for more chest, stay upright for more triceps.', 'Build depth slowly: go only as low as the shoulders stay comfortable and down.', 'On rings, turn the palms out at the top and keep the rings close to the body.']],
+  [/bench|floor press|chest press|incline.*press/i, ['Set your upper back first: shoulder blades pinched and pulled down into the bench, a natural arch from the mid-back, glutes stay down.', 'Try to bend the bar in half (pull it apart) to switch on the lats; it keeps the elbows tucked on the way down.', 'Bar path is a slight J: touch the lower chest, then press back toward your face so it finishes over the shoulders.', 'Leg drive goes back toward your head, not up into the air. Feet stay planted.', 'Bar in the heel of the palm, wrists stacked over the elbows. Use safeties or a spotter for anything near your max.']],
+  [/overhead press|push press|shoulder press|landmine press|handstand push|pike push|thruster/i, ['Grip just outside the shoulders so the forearms are vertical from the front.', 'Move the head back, press past the face, then push your head "through the window" once the bar clears the forehead.', 'Finish with a little shrug up at lockout: it puts the shoulders in their strongest, safest spot.', 'Squeeze glutes hard to keep the low back from arching; on push press, the dip is short and straight down.']],
+  [/clean|snatch|high pull/i, ['First pull is patient: off the floor at a steady speed, then accelerate once the bar passes the knee.', 'Keep the bar close enough to brush the thighs; a bar that swings out is a bar you can\'t catch.', 'Finish the extension (ankles, knees, hips) before the arms pull. Bending the arms early kills power.', 'Hook grip on heavier sets, and stretch lats, triceps and wrists so the front rack catch is comfortable.']],
+  [/pull-up|chin-up|pulldown|muscle-up|lever|human flag/i, ['Start from a hollow body (ribs down, legs slightly in front) so you can\'t swing.', 'Begin every rep by pulling the shoulder blades down, then bend the arms.', 'Slow lowering (3 seconds) builds strength fastest; add weight only once 3 sets of 10 strict reps are easy.', 'Rotate grips week to week (wide, neutral, chin-up) to spread the load and keep the elbows happy.']],
+  [/^(?!bike).*\brows?\b/i, ['Let the shoulder blade glide forward at the bottom for a full stretch, then pull it back first.', 'Row to the hip to bias the lats, toward the lower chest for the upper back.', 'If the grip gives out before the back, use straps. The back is the target.']],
+  [/push-up|planche/i, ['Screw your hands into the floor (turn the elbow pits forward) to keep the elbows tucked and the shoulders happy.', 'At the top, push the floor away to round the upper back slightly: it trains the serratus that protects the shoulder.', 'Progress in order: tempo (3 seconds down), pauses at the bottom, deficit, archer, then one-arm.']],
+  [/hip thrust|glute bridge|bridge/i, ['Bench edge just under the shoulder blades; at the top, shins are vertical.', 'Finish with a posterior pelvic tilt (tuck the tailbone), chin tucked, eyes forward. That locks the work into the glutes.', 'Pause 1 to 2 seconds at the top. For heavy sets, use a bar pad and wedge the bar so it can\'t roll.']],
+  [/nordic|leg curl|glute-ham/i, ['The lowering is what builds hamstrings that don\'t tear: own every inch on the way down.', 'Progress by catching yourself later, or with a band under the chest for help.', 'Keep the hips extended: bending at the waist shortens the hamstring and takes the work away.']],
+  [/curl/i, ['Turn the pinky up hard at the top to fully contract the biceps.', 'Curls with the arms behind you (incline curls) train the biceps in a stretch, which builds the most muscle.', 'Mix grips: hammer curls build the brachialis and forearm, which make the arm look thicker.']],
+  [/pushdown|triceps|skull|close-grip/i, ['Overhead work trains the long head of the triceps in a stretch, the biggest part of the arm.', 'Elbows stay pinned; if the shoulder moves, the weight is too heavy.', 'Lock out hard and hold for a beat on the last reps.']],
+  [/lateral raise|rear delt|face pull|pull-apart|\bfly\b|pec deck|y-raise|snow angel/i, ['Raise a little in front of the body (about 30°), the natural line of the shoulder blade.', 'Think "push the weight out to the walls" instead of up. Stop just above shoulder height.', 'Light, strict and close to failure works best here; a few partial reps after failure can finish the set.']],
+  [/kickback|abduction|clamshell|fire hydrant|donkey kick|side-lying|frog pump|lateral walk|inner thigh|leg pulse|adductor/i, ['Pause in the squeezed position for a full second every rep. That\'s where these work.', 'Tuck the tailbone slightly so the low back can\'t steal the movement.', 'Chase the burn with control, not more weight: slow reps make a light band hard.']],
+  [/calf/i, ['Pause 2 seconds in the deep stretch at the bottom: bouncing lets the tendon do the work.', 'Straight knees train the big calf muscle; bent knees (seated) train the soleus underneath.', 'Calves recover fast: high reps and frequent training suit them.']],
+  [/plank|hollow|l-sit|v-sit|dead bug|bird dog|pallof|dragon flag|bear/i, ['Tuck the tailbone and squeeze the glutes hard: a plank done this way is twice as hard and far better training.', 'Hollow holds: glue the low back down first, then lower the legs and arms only as far as it stays down.', 'Short, hard holds beat long sloppy ones. Ten perfect seconds beats a minute of sagging.']],
+  [/leg raise|knee raise|toes-to-bar|crunch|sit-up|twist|rollout|v-up|body saw/i, ['Curl the pelvis up at the top (the tailbone lifts toward you); lifting the legs alone is mostly hip flexors.', 'Stop the swing: pause at the bottom of each rep in a dead hang or flat position.', 'Exhale fully as you crunch; an empty chest lets the abs shorten more.']],
+  [/sprint|start|acceleration|flying|dash|shuffle|agility|3-cone|ladder|wicket|skip|drill|shuttle|110|gasser/i, ['Acceleration: lean from the ankles, push the ground back (not down), and rise gradually over the first 10 to 20 meters.', 'Top speed: toe up, knee up, and strike the ground under the hips, not out in front.', 'Stay relaxed: loose face, loose hands. Tension makes you slower.', 'For true speed work, rest about a minute for every 10 meters sprinted. Tired sprints train slowness.']],
+  [/run|jog|walk|repeat|tempo|hill|bike|row(ing)? machine|stair/i, ['Most runs should be easy enough to talk in full sentences; the hard days get better when the easy days stay easy.', 'Shorter, quicker steps (around 170 to 180 a minute) stop overstriding and spare the knees.', 'Grow weekly distance by about 10% at most, and take an easier week every 3 to 4 weeks.']],
+  [/bag|shadow|rope|sprawl|burpee|tabata|slam|throw/i, ['Power comes from the ground: pivot the back foot and turn the hips on every cross or throw.', 'Breathe out sharply on every strike, then hands straight back to guard.', 'Jump rope from the wrists with tiny hops; the shoulders stay relaxed.']],
+  [/carry|hang|shrug|farmer/i, ['Walk heel to toe with short steps and breathe behind the brace.', 'Squeeze the handles as if trying to crush them: grip tension makes the shoulders more stable.', 'Pack the shoulders down and back; don\'t let the weight pull you crooked.']],
+  [/./, ['Effort guide: most working sets should end with 1 to 3 reps left in the tank (RPE 7 to 9).', 'Beat last time by a little: one more rep or a little more weight. Small wins every week add up to big ones.', 'If a set feels wrong, stop and reset. One bad rep teaches more than ten more of them.']]
+];
+const proFor = name => { const hit = PRO.find(([re]) => re.test(name)); const base = new Set(cuesFor(name)); return (hit ? hit[1] : []).filter(c => !base.has(c)); };
 // Form demos: a little pixel lifter, seen from the side, moving through the lift (squat, hinge, bench, press, clean).
 // Each pose is joint positions on a 64 × 64 grid; the demo eases between them in a loop.
 const DEMO_POSES = {
@@ -8391,7 +8762,7 @@ function stopRest(){ clearInterval(restT); restT = null; rest = null; }
 function tickRest(){
   if (!rest) return;
   const left = Math.ceil((rest.end - Date.now()) / 1000), el = document.getElementById('wkRestT'), bar = document.getElementById('wkRestBar');
-  if (left <= 0){ stopRest(); buzz([200, 100, 200]); sfx('rest'); toast('Rest over. Next set!'); if (wk) renderWorkout(); return; }
+  if (left <= 0){ stopRest(); buzz('warn'); sfx('rest'); toast('Rest over. Next set!'); if (wk) renderWorkout(); return; }
   if (el) el.textContent = mmss(left);
   if (bar) bar.style.width = (left / rest.total * 100) + '%';
 }
@@ -8657,7 +9028,7 @@ function renderWorkout(){
     return `<button type="button" class="wk-ex-btn" data-wk="pick" data-v="${x.ei}" aria-pressed="${x.ei === e.ei}"><span class="nm">${x.name}</span><span class="mt">${meta}</span>
       <span class="wk-mini" aria-label="${k} of ${x.sets.length} sets done">${x.sets.map(s => `<i class="${setDone(s) ? 'done' : ''}"></i>`).join('')}</span></button>`;
   }).join('');
-  page.innerHTML = `<button type="button" class="wk-back" data-wk="back">‹ Back to Today</button>
+  page.innerHTML = `<div class="wk-top"><button type="button" class="wk-back" data-wk="back">‹ Back to Today</button><button type="button" class="wk-sw-btn" data-sw="toggle" aria-pressed="${!!SWS.on}">⏱ Stopwatch</button></div>
     <header class="wk-head"><p class="wk-kicker">${deloadOn() ? `Deload session ${S.deload.total - S.deload.left + 1} of ${S.deload.total} · about ${Math.round(DELOAD_W * 100)}% weight, half the sets` : `${pathOf(p).name} · ${p.name}, week ${w + 1} day ${d + 1}`}</p><h1 class="wk-title" id="wkTitle">${day.name}</h1></header>
     <div class="wk-rank"><div class="wk-rank-row"><span class="wk-rank-name">Lv ${rb.lv.L} · ${rb.r.k}-Rank ${rb.r.t}</span><span>${rb.next}</span></div>${rb.bar}</div>
     ${bossDay(p, w, d) ? `<section class="wk-panel wk-boss" aria-label="Boss battle"><div class="wk-boss-top"><span class="wk-boss-name">${bossName(p)}</span><span class="wk-boss-tag">Boss · HP ${total - doneN}/${total}</span></div>
@@ -8669,8 +9040,9 @@ function renderWorkout(){
       ${e.lift && !all ? (pv => `<p class="wk-plates">${pv.viz}<span>${pv.text}</span></p>`)(plateViz(inRamp ? ramp[rs][0] : +dr.w || 0)) : ''}
       ${rampHTML}
       <div class="wk-tools"><button type="button" class="wk-chip" data-wk="tool" data-v="tips" aria-pressed="${wk.tool === 'tips'}">Form tips</button>${swapList(e) ? `<button type="button" class="wk-chip" data-wk="tool" data-v="swap" aria-pressed="${wk.tool === 'swap'}">Swap</button>` : ''}${e.extra && !e.sets.some(setDone) ? `<button type="button" class="wk-chip" data-wk="addDel">Remove from today</button>` : ''}<button type="button" class="wk-chip wk-help" data-act="glossary" aria-label="What do these words mean?">?</button></div>
-      ${wk.tool === 'tips' ? `<div class="wk-form">${demoFor(e.name) ? `<canvas class="wk-demo" data-demo="${demoFor(e.name)}" width="64" height="64" role="img" aria-label="Animated demo of the ${demoFor(e.name)} movement"></canvas>` : ''}
+      ${wk.tool === 'tips' ? `<div class="wk-form">
         <ul class="wk-tips">${cuesFor(e.name).map(c => `<li>${c}</li>`).join('')}</ul>
+        ${proFor(e.name).length ? `<p class="wk-tips-h">Pro tips</p><ul class="wk-tips pro">${proFor(e.name).map(c => `<li>${c}</li>`).join('')}</ul>` : ''}
         <a class="wk-chip wk-video" href="${demoVideo(e.name)}" target="_blank" rel="noopener">Watch a video demo</a></div>` : ''}
       ${wk.tool === 'swap' && swapList(e) ? `<div class="wk-swaps" role="group" aria-label="Swap ${e.base} for">${swapList(e).map(n => `<button type="button" class="wk-chip" data-wk="swapTo" data-v="${n.replace(/"/g, '&quot;')}" aria-pressed="${e.name === n}">${n === e.base ? `${n} (original)` : n}</button>`).join('')}</div>` : ''}
       ${inRamp ? `<p class="wk-status">Warm-up ${rs + 1} of ${ramp.length}. Light and smooth, then your first set of ${fmt(e.sets[0].weight)}.</p>
@@ -8695,13 +9067,13 @@ function openWorkout(){
   wk = {active:first.ei, drafts:{}, tool:null};
   lastFocus = document.activeElement;
   el.hidden = false; el.scrollTop = 0; behind().forEach(x => x.inert = true);
-  renderWorkout();
+  renderWorkout(); swShow();
   el.querySelector('[data-wk="log"]:not([disabled])')?.focus({preventScroll:true});
   if (!S.wkTourDone && !S.tourOff) setTimeout(() => { if (wk && !tourRun) tourStart('workout'); }, 700);   // the first workout comes with a guide
 }
 function closeWorkout(){
   const el = document.getElementById('workout'); if (el.hidden) return;
-  el.hidden = true; behind().forEach(x => x.inert = false); wk = null; stopRest();
+  el.hidden = true; behind().forEach(x => x.inert = false); wk = null; stopRest(); clearTimeout(swTimer);
   render();
   document.querySelector('[data-act=startWk]')?.focus({preventScroll:true});
 }
@@ -8728,6 +9100,7 @@ function completeWorkout(){
   const n = sessionSets();
   if (!n){ toast('Log at least one set first.'); return; }
   stopRest();
+  const seqBefore = deloadOn() ? null : projectPlan(addDays(todayIso(), 42));   // the calendar's order, before this workout counts
   const plan = wkPlan(), {p, w, d, day} = plan, mult = XP_MULT[p.rank], old = S.xp, theme = wkTheme();
   const rows = plan.ex.map(e => {
     const done = e.sets.filter(setDone), acts = done.map(setActual);
@@ -8801,6 +9174,20 @@ function completeWorkout(){
   if (!dl && !(boss && !bossWon)) markCleared(p, w, d, entry.id);   // going back to this day shows it as done
   if (arcDone) clearCleared(p.id);   // a fresh pass through the arc
   redoDay = null;
+  if (!dl && !(boss && !bossWon)){
+    const posN = S.pos.w * perWeek + S.pos.d, thisN = w * perWeek + d;
+    if (thisN !== posN){ nw = S.pos.w; nd = S.pos.d; arcDone = false; S.ahead = [...(S.ahead || []).filter(a => a.prog === p.id && a.n !== thisN), {prog:p.id, n:thisN}];
+      // Done early (it was planned for a later day): the rest of the order you set moves up one training day each,
+      // so a swapped Push and Pull stay in the order you chose instead of leaving a hole where this one was.
+      const tIso = todayIso(), dates = seqBefore ? Object.keys(seqBefore).sort() : [], at = dates.find(iso => seqBefore[iso].n === thisN);
+      const lastPin = dates.reduce((k, iso, i) => (S.dayPins || {})[iso] ? i : k, -1);
+      for (const iso in S.dayPins || {}) if (S.dayPins[iso].n === thisN) delete S.dayPins[iso];
+      if (at && at !== tIso && lastPin >= 0){ const rest = dates.map(iso => seqBefore[iso].n).filter(x => x !== thisN && x >= 0);
+        for (let i = 0; i <= lastPin && i < rest.length; i++) if (dates[i] >= tIso && !seqBefore[dates[i]].deload) S.dayPins[dates[i]] = {prog:p.name, n:rest[i]}; } }
+    else for (let guard = 0; guard < 60; guard++){ const nn = nw * perWeek + nd, ah = aheadSet(); if (arcDone || !ah.has(nn)) break;
+      S.ahead = S.ahead.filter(a => !(a.prog === p.id && a.n === nn)); nd++; if (nd >= perWeek){ nd = 0; nw++; } if (nw >= p.weeks.length){ nw = 0; arcDone = true; } }
+    if (arcDone) S.ahead = (S.ahead || []).filter(a => a.prog !== p.id);
+  }
   S.pos = {w:nw, d:nd}; save();
   const parts = [[`${n} ${n === 1 ? 'set' : 'sets'} logged`, n * 10], [full ? 'Stage cleared' : `Stage ${Math.round(n / total * 100)}% cleared`, clear - (full ? FULL_CLEAR : 0)]];
   if (full) parts.push(['Full clear bonus', FULL_CLEAR]);
@@ -8884,15 +9271,101 @@ function playXpGain(dlg, s){
   requestAnimationFrame(frame);
   setTimeout(() => { if (!ended) frame(t0 + dur); }, dur + 400);   // frames pause in a background tab; land the result anyway
 }
+/* ---------- Rating the app (App Store app only) ---------- */
+// Apple's own little rating card, asked for rarely and only right after a good moment (a rank-up, a boss win or a
+// new PR), once the summary is closed and nothing else is on screen. Never before 8 workouts and 5 days of use, at
+// most once every 4 months and 3 times ever. Apple also caps it at 3 a year and may choose not to show it.
+// S.rate = {n: times asked, last: date last asked}
+const RATE = {minLogs:8, minDays:5, gapDays:120, max:3};
+function rateMaybe(){
+  try {
+    const R = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.InAppReview; if (!R || !isNativeApp()) return false;
+    const r = S.rate || {n:0, last:''}, t = todayIso(), days = (a, b) => Math.round((fromYmd(b) - fromYmd(a)) / 864e5);
+    if (r.n >= RATE.max || S.log.length < RATE.minLogs || !S.startedOn || days(S.startedOn, t) < RATE.minDays) return false;
+    if (r.last && days(r.last, t) < RATE.gapDays) return false;
+    if (wk || document.querySelector('dialog[open], .overlay:not([hidden])') || S.storyNext || S.petEvolve || S.petUp) return 'busy';   // never over something else
+    S.rate = {n:r.n + 1, last:t}; save(); R.requestReview(); return true;
+  } catch (e) { return false; }
+}
+// a rank-up scene or story may still be on screen: wait for it to close (checks for about half a minute)
+const rateSoon = (tries = 10) => setTimeout(() => { if (rateMaybe() === 'busy' && tries > 1) rateSoon(tries - 1); }, 3500);
 function closeWkDone(){
   const dlg = document.getElementById('wkDone'), s = wkSummary;
+  const happy = !!s && !!(s.rankedUp || s.bossWon || (s.rows || []).some(r => r.pr));
   if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
   const wasOpen = !document.getElementById('workout').hidden;
   if (wasOpen){ document.getElementById('workout').hidden = true; behind().forEach(x => x.inert = false); wk = null; }
   tab = 'today'; render(true); window.scrollTo(0, 0); cheer();
   if (s && s.rankedUp) rankCheck(s.old); else document.querySelector('[data-act=startWk]')?.focus({preventScroll:true});
   wkSummary = null;
+  if (happy) rateSoon();
 }
+/* ---------- Stopwatch (workout screen) ---------- */
+// A real stopwatch that floats over the workout: Start / Stop / Lap / Reset, drag it anywhere, shrink it to a pill.
+// It keeps time from the clock (not by counting ticks), so it stays right while the phone sleeps or the app reloads.
+// SWS = {on: shown, run: when it started (ms) or 0, acc: time banked before that, laps: [lap ms], x, y, min}
+const SW_KEY = 'ta-stopwatch';
+let SWS = (() => { try { const v = JSON.parse(localStorage.getItem(SW_KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
+if (!Array.isArray(SWS.laps)) SWS.laps = [];
+const swSave = () => { try { localStorage.setItem(SW_KEY, JSON.stringify(SWS)); } catch (e) {} };
+const swMs = () => (SWS.acc || 0) + (SWS.run ? Date.now() - SWS.run : 0);
+function swFmt(ms, small = true){ const cs = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60, m = Math.floor(ms / 60000) % 60, h = Math.floor(ms / 3600000);
+  return (h ? h + ':' + pad(m) : m) + ':' + pad(s) + (small ? '<small>.' + pad(cs) + '</small>' : '.' + pad(cs)); }
+let swTimer = 0;
+function swPaint(){
+  const el = document.getElementById('swatch'); if (!el) return;
+  const run = !!SWS.run, ms = swMs(), laps = SWS.laps;
+  document.getElementById('swTime').innerHTML = swFmt(ms);
+  el.classList.toggle('run', run); el.classList.toggle('min', !!SWS.min);
+  const go = document.getElementById('swGo'); go.textContent = run ? 'Stop' : ms ? 'Resume' : 'Start'; go.classList.toggle('stop', run);
+  const lap = document.getElementById('swLap'); lap.textContent = run || !ms ? 'Lap' : 'Reset'; lap.disabled = !run && !ms;
+  // laps, newest first: the running lap, then each finished one (fastest green, slowest red once there are 3+)
+  const done = laps.length, cur = ms - laps.reduce((a, b) => a + b, 0);
+  const lo = done >= 2 ? Math.min(...laps) : -1, hi = done >= 2 ? Math.max(...laps) : -1;
+  document.getElementById('swLaps').innerHTML = !done ? '' : [`<li><span>Lap ${done + 1}</span><span>${swFmt(cur, false)}</span></li>`,
+    ...laps.map((l, i) => [i, l]).reverse().map(([i, l]) => `<li class="${l === lo ? 'best' : l === hi ? 'worst' : ''}"><span>Lap ${i + 1}</span><span>${swFmt(l, false)}</span></li>`)].join('');
+  clearTimeout(swTimer); if (run && !el.hidden) swTimer = setTimeout(() => requestAnimationFrame(swPaint), 47);
+}
+// keep it on screen (and clear of the notch and home bar) wherever it was left
+const swSafeTop = () => { let p = document.getElementById('swSafe'); if (!p){ p = document.createElement('div'); p.id = 'swSafe'; p.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(p); } return p.offsetHeight; };
+function swPlace(){
+  const el = document.getElementById('swatch'); if (!el || el.hidden) return;
+  const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, m = 8, top = 8 + swSafeTop();
+  let x = SWS.x == null ? W - r.width - 12 : SWS.x, y = SWS.y == null ? H - r.height - 96 : SWS.y;
+  x = Math.max(m, Math.min(W - r.width - m, x)); y = Math.max(Math.max(m, top), Math.min(H - r.height - m - 20, y));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+function swShow(){ const el = document.getElementById('swatch'); if (!el) return; el.hidden = !SWS.on; if (SWS.on){ swPaint(); swPlace(); } }
+function swAct(a){
+  if (a === 'toggle'){ SWS.on = !SWS.on; document.querySelectorAll('[data-sw="toggle"]').forEach(b => b.setAttribute('aria-pressed', !!SWS.on)); }
+  else if (a === 'close') SWS.on = false;
+  else if (a === 'min') SWS.min = !SWS.min;
+  else if (a === 'go'){ if (SWS.run){ SWS.acc = swMs(); SWS.run = 0; } else SWS.run = Date.now(); buzz(10); }
+  else if (a === 'lap'){ if (SWS.run){ const tot = swMs(); SWS.laps.push(tot - SWS.laps.reduce((x, y) => x + y, 0)); buzz(8); }
+    else { SWS.acc = 0; SWS.laps = []; } }
+  swSave(); swShow();
+  if (a === 'toggle' || a === 'close') document.querySelectorAll('[data-sw="toggle"]').forEach(b => b.setAttribute('aria-pressed', !!SWS.on));
+}
+let swDrag = null, swMoved = false;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest && e.target.closest('#swatch'); if (!el) return;
+  if (e.target.closest('button') && !(SWS.min && e.target.closest('.swt-time'))) return;   // buttons stay buttons
+  const r = el.getBoundingClientRect(); swDrag = {dx:e.clientX - r.left, dy:e.clientY - r.top, x:e.clientX, y:e.clientY, id:e.pointerId}; swMoved = false;
+  if (!e.target.closest('button')) e.preventDefault();   // no text selection while dragging
+  try { el.setPointerCapture(e.pointerId); } catch (er) {}
+});
+document.addEventListener('pointermove', e => {
+  if (!swDrag || e.pointerId !== swDrag.id) return; const el = document.getElementById('swatch');
+  if (!swMoved && Math.hypot(e.clientX - swDrag.x, e.clientY - swDrag.y) < 6) return;
+  swMoved = true; el.classList.add('drag'); SWS.x = e.clientX - swDrag.dx; SWS.y = e.clientY - swDrag.dy; swPlace(); e.preventDefault();
+}, {passive:false});
+const swDrop = e => { if (!swDrag || (e && e.pointerId !== swDrag.id)) return; swDrag = null; document.getElementById('swatch')?.classList.remove('drag');
+  if (swMoved){ const r = document.getElementById('swatch').getBoundingClientRect(); SWS.x = r.left; SWS.y = r.top; swSave(); setTimeout(() => swMoved = false, 0); }
+  else if (SWS.min && e && e.target.closest && e.target.closest('.swt-time')) swAct('min'); };   // tap the pill to open it
+document.addEventListener('pointerup', swDrop); document.addEventListener('pointercancel', swDrop);
+addEventListener('resize', swPlace);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) swShow(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-sw]'); if (!b || swMoved) return; e.preventDefault(); swAct(b.dataset.sw); });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-wk]'); if (!t) return;
   const a = t.dataset.wk;
@@ -8995,7 +9468,7 @@ const actSel = el => `[data-act="${el.dataset.act}"]` + FOCUS_KEYS.filter(n => e
 function move(dir){
   const p = prog(), perWeek = p.weeks[0].days.length, total = p.weeks.length * perWeek;
   const idx = ((S.pos.w * perWeek + S.pos.d + dir) % total + total) % total;
-  redoDay = null; S.pos = {w:Math.floor(idx / perWeek), d:idx % perWeek}; save(); render();
+  redoDay = null; S.pos = {w:Math.floor(idx / perWeek), d:idx % perWeek}; S.ahead = (S.ahead || []).filter(a => a.prog !== S.programId); save(); render();
 }
 // From a finished day: the first day after it you haven't done yet this time through
 function nextOpen(){
@@ -9065,8 +9538,27 @@ function finish(){
   if (!sessionSets()){ toast('Check off at least one set first.'); return; }
   completeWorkout();
 }
-// A short vibration, unless it is turned off in Settings
-const buzz = p => { if (S.prefs.vibrate && navigator.vibrate) navigator.vibrate(p); };
+// Vibration, unless it is turned off in Settings. iPhones ignore the web's navigator.vibrate, so the App Store app
+// plays Apple's haptics instead (Capacitor Haptics plugin). p is a length in ms, an on/off pattern [on, off, on ...],
+// or a named feel: 'tap' (light), 'success' (quests, check-ins), 'warn' (rest over), 'error' (blocked action).
+const HAP_WEB = {tap:8, success:[15, 60, 25], warn:[200, 100, 200], error:[40, 50, 40, 50, 40]};
+function taHaptic(p){
+  try { if (S.prefs.vibrate === false) return; } catch (e) {}
+  try {
+    const H = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Haptics;
+    if (!H){ const v = typeof p === 'string' ? HAP_WEB[p] : p; if (v != null && navigator.vibrate) navigator.vibrate(v); return; }
+    const hit = ms => H.impact({style: ms <= 10 ? 'LIGHT' : ms <= 30 ? 'MEDIUM' : 'HEAVY'});
+    if (p === 'tap') return void H.impact({style:'LIGHT'});
+    if (p === 'success' || p === 'warn' || p === 'error') return void H.notification({type: p === 'warn' ? 'WARNING' : p.toUpperCase()});
+    if (typeof p === 'number') return void hit(p);
+    // A pattern: one tap at the start of each "on" part, at least 90 ms apart so iOS doesn't merge them; a long
+    // closing hold (the big finish of PRs and rank-ups) lands as a success notification.
+    let at = 0; for (let i = 0; i < Math.min(p.length, 12); i += 2){ const on = p[i], last = i >= p.length - 2;
+      setTimeout(() => last && on >= 150 ? H.notification({type:'SUCCESS'}) : hit(on), at);
+      at += Math.max(90, on + (p[i + 1] || 0)); }
+  } catch (e) {}
+}
+const buzz = p => taHaptic(p);
 // 8-bit sound effects, synthesized on the spot (no sound files): square-wave blips and fanfares.
 // Each note is [frequency Hz, start sec, length sec, wave?, volume?]. Off with Settings > Sound effects.
 const SFX = {
@@ -9083,6 +9575,7 @@ const PR_BUZZ = [70, 50, 70, 50, 220];
 let audioCtx = null;
 function sfx(kind){
   const notes = SFX[kind]; if (!notes || !S.prefs.sound) return;
+  if (window.taGymSnd && taGymSnd(kind)) return;   // real gym recordings where there is one (gym-sounds block)
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch(e){ return; }
   const t0 = audioCtx.currentTime + .02;
   for (const [f, at, len, type = 'square', vol = .05] of notes){
@@ -9149,7 +9642,7 @@ document.addEventListener('click', e => {
     ensureQuests(); const id = t.dataset.v, c = CHECK_Q.find(x => x.id === id), k = `${S.q.day}:${id}`;
     if (!c || S.q.claimed[k] || !S.q.checks.includes(id)) return;
     const old = S.xp, g = questGrind(c.xp, true); S.q.claimed[k] = 1; S.xp += c.xp; if (window.TA_SHOP) TA_SHOP.addCoins(g);
-    save(); render(); sfx('quest'); buzz(15); toast(`Quest done: ${c.text} · +${c.xp} XP · +${g} Grind`); rankCheck(old);
+    save(); render(); sfx('quest'); buzz('success'); toast(`Quest done: ${c.text} · +${c.xp} XP · +${g} Grind`); rankCheck(old);
   }
   else if (a === 'lock'){
     const lift = t.dataset.lift, val = +t.dataset.val, old = S.xp;
@@ -9929,7 +10422,11 @@ function renderHeroEditor(){
 
 premiumItems(); PB_ORDER.forEach(pbLoot); if (isPremium() && S.founder) save(); applyTheme(); premiumGrant(); appStoreNudge();   // Premium items exist for anyone who owns them; perks and theme only while Premium
 checkItems(); checkAch(); save();   // gear and achievements already earned before they existed unlock on first load
-render();
+// The title screen covers the app on launch, so the first full draw (the slowest thing at startup, most of a
+// second on a phone) waits until the title is up and the splash has gone. Leaving the title draws it at once.
+let bootDrawn = false;
+const bootDraw = () => { if (!bootDrawn){ bootDrawn = true; render(); } };
+setTimeout(bootDraw, 900);
 startQuotes();
 setTimeout(nutCheckin, 3200);   // Premium: the weekly nutrition check-in, once the app has settled
 // Setup for a brand-new player starts once they make their profile (after the title screen)
@@ -9937,7 +10434,9 @@ openTitle();   // the main menu greets everyone on launch; new players go from i
 // The splash stays until the character art is ready (at least half a second, at most three), then fades out
 (function hideSplash(){
   const sp = document.getElementById('splash'), t0 = performance.now();
-  const ready = () => ['heroImg', 'bannerImg', 'obImg'].some(id => players[id] && players[id].frames && document.getElementById(id));
+  // ready once the hero art is drawn, or straight away behind the title screen (it draws its own scene; the hero
+  // on the Today tab isn't drawn yet, which used to hold the splash for its full 3 seconds on every launch)
+  const ready = () => !document.getElementById('title').hidden || ['heroImg', 'bannerImg', 'obImg'].some(id => players[id] && players[id].frames && document.getElementById(id));
   const check = () => { const t = performance.now() - t0;
     if ((ready() && t > 500) || t > 3000){ if (reduceMotion){ sp.remove(); return; } sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }
     else setTimeout(check, 60); };

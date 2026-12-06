@@ -111,9 +111,7 @@
   function buzz(ms) {
     if (!vibeOn) return;
     try {
-      const Hp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
-      if (Hp) { Hp.impact({ style: ms > 30 ? 'HEAVY' : 'MEDIUM' }); return; }
-      if (navigator.vibrate) navigator.vibrate(ms);
+      if (window.taHaptic) taHaptic(ms); else if (navigator.vibrate) navigator.vibrate(ms);
     } catch (e) {}
   }
   let actx = null;
@@ -427,7 +425,7 @@
       const label = boss.mode === 'sets' ? (c.e.hp ? '-' + fmt(dmg) : '-1 ' + (boss.setWord || 'Set').toUpperCase()) + (c.e.unit === 'time' ? `  (${reps.toFixed(2)}s)` : '') : '-' + fmt(dmg);
       fx.texts.push({ s: label, x: boss.cx + 40, y: boss.by - boss.fh + 34, t: now + 110, crit });
       fx.texts.push({ s: '+' + gained + ' EXP', x: 196, y: 292, t: now + 300, col: '#7fd8ff', size: 10 });
-      buzz(crit ? 60 : 25); if (sound) blip(crit ? [660, 990, 1320] : [520, 780], .06);
+      buzz(crit ? 60 : 25); if (sound && !(window.taGymSnd && taGymSnd(crit ? 'crit' : 'hit'))) blip(crit ? [660, 990, 1320] : [520, 780], .06);
       setBusy(true); render();
       if (hp() <= 0) { setTimeout(victory, 700); return; }
       setTimeout(() => startRest(c), 900);

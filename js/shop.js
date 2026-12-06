@@ -531,7 +531,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const gift = $('.tsh-gift'); if (gift) gift.onclick = () => { const d = D(), left = (d.shops['golden-vault'].pool || []).filter(id => d.items[id] && !ST.owned.includes(id));
       ST.vaultGift = weekIndex(ctl.now()); let msg;
       if (left.length) { const id = left[Math.floor(Math.random() * left.length)]; ST.owned.push(id); msg = `Aurelia's gift: the ${d.items[id].name}!`; } else { ST.gems += 50; msg = 'You own the whole vault. Aurelia gives you 50 Glory.'; }
-      changed(); toast(msg); try { navigator.vibrate && navigator.vibrate([20, 40, 20]); } catch (e) {} opts.onChange && opts.onChange(TA_SHOP.state()); setTimeout(ctl.remount, 900); };
+      changed(); toast(msg); window.taHaptic && taHaptic('success'); opts.onChange && opts.onChange(TA_SHOP.state()); setTimeout(ctl.remount, 900); };
 
     // ---------- shopkeeper dialogue ----------
     // each keeper talks their own way: a greeting, then (tap the bubble) the week's news and their tips in a fresh order
@@ -677,7 +677,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       if (it.cur === 'c') ST.coins -= price; else ST.gems -= price;
       ST.owned.push(id); if (!gate) ST.equipped[it.type] = id; changed();
       say(pick(V.buy));
-      toast(gate ? `${it.name} is yours! ${gate}` : `${it.name} unlocked and equipped!`); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+      toast(gate ? `${it.name} is yours! ${gate}` : `${it.name} unlocked and equipped!`); window.taHaptic && taHaptic('success');
       render(); opts.onChange && opts.onChange(TA_SHOP.state());
     };
     $('.tsh-getgems').onclick = () => (opts.onGetGems ? opts.onGetGems() : toast(opts.gemHint || 'Gem store opens here.'));

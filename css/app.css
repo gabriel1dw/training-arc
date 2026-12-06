@@ -295,8 +295,8 @@ button.medal{border:0;padding:0;font:inherit;color:inherit;cursor:pointer;positi
 @keyframes medalPop{40%{transform:scale(1.18) rotate(-4deg)}}
 /* Today backdrops: a scene layer behind the hero, on top of the stage */
 .flair{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.flair svg{display:block;width:100%;height:100%}
-.banner-stage>canvas,.tcard-art>canvas{position:relative;z-index:1}
+.flair svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 .5px rgba(255,255,255,.22))}   /* edge so dark props read on dark stages and light ones on bright stages */
+.banner-stage>canvas:not(.stage-cv),.tcard-art>canvas:not(.stage-cv){position:relative;z-index:1}   /* the hero, not the stage scene, which would cover backdrops and the pet */
 .fl-gold~canvas{filter:drop-shadow(0 0 6px rgba(255,210,63,.75)) drop-shadow(0 0 16px rgba(255,190,40,.35))}
 .fl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
 .fl-tile{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
@@ -1566,6 +1566,10 @@ a.st-link{text-decoration:none}
 :root[data-stage="storm"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#1a2230 0 13%,transparent 13%),linear-gradient(115deg,transparent 0 58%,#e6f4ff 58% 59.5%,transparent 59.5% 63%,#e6f4ff 63% 64%,transparent 64%) 0 0/100% 70% no-repeat,repeating-linear-gradient(100deg,transparent 0 9px,rgba(170,200,255,.18) 9px 10px),linear-gradient(180deg,#0d1424,#2a3a5a 70%,#3b4c6e)}
 :root[data-stage="cosmos"] :is(.hero-btn,.he-stage,.stage-bg){background:radial-gradient(circle at 25% 20%,#fff 0 1px,transparent 1.5px) 0 0/31px 29px,radial-gradient(circle at 60% 70%,#cfe0ff 0 1px,transparent 1.5px) 0 0/23px 41px,radial-gradient(ellipse at 50% 45%,rgba(155,107,255,.45),transparent 60%),radial-gradient(circle at 80% 15%,rgba(76,195,255,.3),transparent 35%),linear-gradient(180deg,#05040f,#140a2e)}
 :root[data-stage="throne"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#5a0f1c 0 13%,#d4a017 13% 14%,transparent 14%),linear-gradient(90deg,transparent 0 30%,rgba(212,160,23,.35) 30% 31%,transparent 31% 69%,rgba(212,160,23,.35) 69% 70%,transparent 70%),radial-gradient(circle at 50% 40%,rgba(255,210,63,.45),transparent 55%),linear-gradient(180deg,#1a0a10,#3a0d1c 60%,#5a0f1c)}
+:root[data-stage="waterfall"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#545e57 0 13%,transparent 13%),linear-gradient(90deg,transparent 0 42%,rgba(214,246,248,.75) 42% 58%,transparent 58%),linear-gradient(90deg,#2a3631 0 30%,transparent 30% 70%,#2a3631 70%),linear-gradient(180deg,#0c2430,#1f5560 50%,#2e8c94)}
+:root[data-stage="sunset beach"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#e6b07a 0 24%,#3a2a62 24% 44%,transparent 44%),radial-gradient(circle at 50% 54%,#ffd27a 0 12%,transparent 13%),linear-gradient(180deg,#24164a,#6a2a6e 35%,#d4507a 65%,#ffd486)}
+:root[data-stage="crystal cave"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#2a2342 0 13%,transparent 13%),radial-gradient(circle at 12% 80%,rgba(106,214,255,.6),transparent 22%),radial-gradient(circle at 88% 80%,rgba(255,106,216,.5),transparent 22%),radial-gradient(circle at 50% 50%,rgba(90,70,200,.35),transparent 60%),linear-gradient(180deg,#05040c,#120e28 50%,#0a0818)}
+:root[data-stage="sky temple"] :is(.hero-btn,.he-stage,.stage-bg){background:linear-gradient(0deg,#c8bca6 0 13%,#e6ad22 13% 14%,#fff2e2 14% 34%,transparent 34%),radial-gradient(circle at 78% 14%,#fffbe8 0 4%,transparent 30%),linear-gradient(180deg,#2f5fc8,#7fb2f2 55%,#ffe2c4)}
 .he-group h4{margin:0 0 8px;font-family:var(--label);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .he-group .fine{margin-top:8px}
 .opt-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -3045,7 +3049,7 @@ body:has(.wk:not([hidden])){overflow:hidden}
 .inv-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .he-stage{position:relative}
 .he-flairs{position:absolute;inset:0;border-radius:14px;overflow:hidden;pointer-events:none}
-.he-stage canvas{position:relative;z-index:1}
+.he-stage canvas:not(.stage-cv){position:relative;z-index:1}
 .he-flairs-pick{margin-top:12px}
 .fl-pick h4{margin:0}
 .he-pet{position:absolute;right:12px;bottom:12px;width:52px;height:52px;image-rendering:pixelated;animation:pet-bob 1.4s ease-in-out infinite}
@@ -3091,6 +3095,10 @@ body:has(.wk:not([hidden])){overflow:hidden}
 .shopov .tsh-pet{width:38px;height:38px;left:74px;top:150px}
 .shop-pet{position:absolute;right:calc(50% - var(--hero-w,168px) / 2 - 6px);bottom:12px;width:52px;height:52px;animation:pet-bob 1.4s ease-in-out infinite;cursor:pointer}
 .shop-pet img{width:100%;height:100%;image-rendering:pixelated}
+/* a soft ground shadow and edge so the pet reads on every stage, bright or dark */
+.shop-pet::before,.he-pet::before{content:'';position:absolute;left:20%;right:20%;bottom:1px;height:7px;border-radius:50%;background:rgba(0,0,0,.38);filter:blur(1px);z-index:-1}
+.shop-pet,.he-pet{isolation:isolate}
+.shop-pet img,.he-pet img{filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
 .pet-lv{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:rgba(10,8,18,.8);color:#fff;font-size:9px;font-weight:800;white-space:nowrap}
 /* A pet grows into its forms: bigger, glowing, and sparkling at Legendary */
 .shop-pet.pet-f1,.he-pet.pet-f1{scale:1.08}

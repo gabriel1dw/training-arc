@@ -1307,7 +1307,7 @@ const LOOK_PARTS = [
   {k:'cape',   label:'Cape', note:'D-Rank and up', colors:CLOTH_COLORS},
   {k:'aura',   label:'Aura', note:'C-Rank and up', colors:[['#ffd23f','Gold'],['#ff4d7d','Crimson'],['#ff8a3d','Flame'],['#3ddc97','Jade'],['#4cc3ff','Ice'],['#b98cff','Violet'],['#ffffff','White']]}
 ];
-const STAGES = ['Arena','Dusk','Gym','Neon','Dojo','Rooftop','Blossom','Volcano','Storm','Cosmos','Throne','Aurora Peak','Neon Rain','Sakura Night'];   // past Neon, each unlocks at a level; the last three are Premium
+const STAGES = ['Arena','Dusk','Gym','Neon','Dojo','Rooftop','Blossom','Volcano','Storm','Cosmos','Throne','Aurora Peak','Neon Rain','Sakura Night','Waterfall','Sunset Beach','Crystal Cave','Sky Temple'];   // past Neon, each unlocks at a level (or Premium); new stages go on the END, since saves keep the index
 var PREM_STAGES = new Set(['Aurora Peak', 'Neon Rain', 'Sakura Night']);
 const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 
@@ -1398,6 +1398,9 @@ function partMaps(dec, hasCape, hairZone){
       if (hair.has(h) && (Y <= 31 || (hairZone && hairZone(x, Y)))){ map[p] = 2; continue; }
       if (Y < 40 && BAND_HEX.has(h)){ map[p] = 3; continue; }
       const [hu, s, l] = rgbHsl(d[i], d[i + 1], d[i + 2]);
+      // gold down at the feet is a boot (S-Rank's gold boots run from the shin down), so equipped shoes recolor it;
+      // with no shoes equipped the gold stays as drawn
+      if (Y >= 166 && x >= 36 && x <= 92 && l >= .07 && isGold(hu, s, l)){ map[p] = 6; continue; }
       if (l < .07 || isGold(hu, s, l)) continue;                     // outlines, gold trim
       const side = x < 42 || x > 86, wrist = x < 36 || x > 91, isCape = side && cape.has(h);
       if (Y >= 44 && Y < 98){ if (isCape && Y >= 60) map[p] = 7; else if (!(Y >= 68 && wrist)) map[p] = 4; continue; }
@@ -1814,15 +1817,15 @@ const SCHED = {1:[3], 2:[1,4], 3:[1,3,5], 4:[1,2,4,5], 5:[1,2,3,4,5], 6:[1,2,3,4
 // Something unlocks every 5 levels: titles, outfit, hair and aura colors, and stages for the character card
 const REWARDS = [
   [5,'title','Fresh Blood'], [10,'cloth','#f6a6c1','Sakura'], [15,'stage','Dojo'], [20,'title','Iron Novice'], [25,'hair','#f3ead2','Platinum'],
-  [30,'cloth','#1d2550','Midnight'], [35,'title','Sweat Equity'], [40,'stage','Rooftop'], [45,'cloth','#ff5a1f','Ember'], [50,'title','Grinder'],
+  [30,'cloth','#1d2550','Midnight'], [35,'title','Sweat Equity'], [40,'stage','Rooftop'], [45,'cloth','#ff5a1f','Ember'], [50,'title','Grinder'], [50,'stage','Waterfall'],
   [55,'hair','#e0242f','Crimson Fire'], [60,'cloth','#6b2fd6','Royal Violet'], [65,'stage','Blossom'], [70,'title','Plate Breaker'], [75,'cloth','#a4e22b','Toxic Lime'],
   [80,'title','Relentless'], [85,'hair','#1fa3c9','Ocean'], [90,'stage','Volcano'], [95,'title','Iron Will'], [100,'title','Centurion'],
-  [105,'cloth','#d4a017','Gold Leaf'], [110,'title','Unbreakable'], [115,'hair','#39ff88','Neon Green'], [120,'cloth','#bfe8ff','Arctic'], [125,'title','Vanguard'],
+  [105,'cloth','#d4a017','Gold Leaf'], [110,'title','Unbreakable'], [110,'stage','Sunset Beach'], [115,'hair','#39ff88','Neon Green'], [120,'cloth','#bfe8ff','Arctic'], [125,'title','Vanguard'],
   [130,'stage','Storm'], [135,'title','Titan'], [140,'aura','#ff9ad5','Sakura'], [145,'cloth','#141018','Obsidian'], [150,'title','Living Legend'],
   [155,'hair','#cfd8ff','Starlight'], [160,'stage','Cosmos'], [165,'title','Mythbreaker'], [170,'aura','#7b3fd0','Void'], [175,'cloth','#17c3b2','Prism Teal'],
-  [180,'title','Demigod'], [185,'hair','#ffb703','Molten Gold'], [190,'aura','#7df9ff','Plasma'], [195,'title','Sky Splitter'], [200,'stage','Throne'],
+  [180,'title','Demigod'], [180,'stage','Crystal Cave'], [185,'hair','#ffb703','Molten Gold'], [190,'aura','#7df9ff','Plasma'], [195,'title','Sky Splitter'], [200,'stage','Throne'],
   [205,'title','Ascendant'], [210,'cloth','#ff7b00','Sunfire'], [215,'aura','#fff3a8','Solar'], [220,'title','Limitless'], [225,'hair','#2f6bff','Celestial Blue'],
-  [230,'title','World Breaker'], [235,'aura','#c2185b','Eclipse'], [240,'cloth','#3a2c10','Black Gold'], [245,'title','Final Form'], [250,'title','Peak of the Arc']
+  [230,'title','World Breaker'], [230,'stage','Sky Temple'], [235,'aura','#c2185b','Eclipse'], [240,'cloth','#3a2c10','Black Gold'], [245,'title','Final Form'], [250,'title','Peak of the Arc']
 ].map(([lv, kind, a, b]) => kind === 'title' || kind === 'stage' ? {lv, kind, name:a} : {lv, kind, color:a, name:b});
 const REWARD_KIND = {title:'Title', stage:'Stage', cloth:'Outfit color', hair:'Hair color', aura:'Aura color'};
 const rewardLabel = r => r.kind === 'title' ? `Title: "${r.name}"` : `${r.name} ${REWARD_KIND[r.kind].toLowerCase()}`;
@@ -9939,7 +9942,202 @@ function paintCape(img, map, cape, ext, off){
     for (let q = W; q < map.length - W; q++) if (map[q] === 7 && d[q * 4 + 3] === 255){ let n = 0; for (const o of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (map[q + o] === 7) n++; if (n < 3) drop.push(q); }
     for (const q of drop){ d[q * 4 + 3] = 0; map[q] = 0; } }
 }
-const recolor = (src, map, mean, look) => createImageBitmap(paintSole(smoothShoulders(paintGarb(recolorData(src, map, mean, look), map, look), map, look), map, look));
+const recolor = (src, map, mean, look) => createImageBitmap(paintSole(smoothShoulders(pantsDetail(jerseyNum(blendHem(clothDetail(crewNeck(paintGarb(recolorData(src, map, mean, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look));
+// Shared by the three passes below: the garment's tags, its trim color, and color helpers on the image
+function garbKit(img, map, look){
+  const W = img.width, H = img.height, d = img.data, G = garbGeo(map, W, H); if (!G) return null;
+  const parts = String(look.garb || '').split('|'), g = GARB[parts[0]], tags = new Set(g ? g[0].split(' ') : []);
+  const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H, mp = (x, y) => ok(x, y) ? map[y * W + x] : -1;
+  const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  const set = (x, y, c) => { if (!ok(x, y)) return; const i = (y * W + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
+  const sh = (c, k) => { const [h, s, l] = rgbHsl(...c); return hslRgb(h, s, Math.min(.96, Math.max(.04, l + k))); };
+  const op = (x, y) => ok(x, y) && d[(y * W + x) * 4 + 3] > 200;
+  const tL = y => (G.cover(y, G.Ci) || [G.Ci - G.hw])[0], tR = y => (G.cover(y, G.Ci) || [, G.Ci + G.hw])[1];
+  return {W, H, d, G, tags, trim:tags.has('trim') ? hexRgbA(parts[1] || '#ffffff') : null, mp, px, set, sh, op, tL, tR};
+}
+// T-shirts and jerseys have a round crew neck. The art's shirt opens in a V down the chest (male) or a scoop (female):
+// close it with the shirt's own color, carried across from both sides, up to a curve at the base of the neck, and
+// edge that curve with a ribbed band. Gis, jackets, hoodies, tanks and armor keep their own necklines.
+function crewNeck(img, map, look){
+  const K = garbKit(img, map, look); if (!K) return img;
+  const {W, d, G, tags, mp, px, set, sh} = K, Ci = G.Ci;
+  if (['vneck', 'zip', 'hood', 'collar', 'tank', 'plates', 'pauldrons', 'robe'].some(t => tags.has(t))) return img;
+  // the opening on one row: the first shirt pixel on each side of the middle, with only skin or outline between
+  const gap = y => { let l = -1, r = -1, skin = 0;
+    for (let x = Ci; x >= Ci - 14; x--){ const m = mp(x, y); if (m === 4){ l = x; break; } if (m === 1) skin++; else if (m !== 0 || d[(y * W + x) * 4 + 3] < 200) return null; }
+    for (let x = Ci + 1; x <= Ci + 14; x++){ const m = mp(x, y); if (m === 4){ r = x; break; } if (m === 1) skin++; else if (m !== 0 || d[(y * W + x) * 4 + 3] < 200) return null; }
+    return l >= 0 && r >= 0 && r - l > 1 && skin ? [l, r] : null; };
+  let r0 = -1; for (let y = G.yTop - 6; y < G.yTop + 14; y++) if (y >= 0 && gap(y)){ r0 = y; break; }
+  if (r0 < 0) return img;
+  const [l0, rr0] = gap(r0), cx = (l0 + rr0) / 2, hw0 = (rr0 - l0) / 2;
+  const cy = x => r0 + Math.round(3 * Math.max(0, 1 - Math.pow((x - cx) / hw0, 2)));   // three rows deep at the middle
+  const base = px(Math.max(0, l0 - 3), r0 + 4), rib = K.trim || sh(base, .07), ribLo = sh(K.trim || base, -.16), filled = [];
+  for (let y = r0; y < r0 + 18; y++){ const gp = gap(y); if (!gp) break; const [l, r] = gp;
+    const cl = mp(l - 2, y) === 4 ? px(l - 2, y) : px(l, y), cr = mp(r + 2, y) === 4 ? px(r + 2, y) : px(r, y);   // past any trim drawn along the V
+    for (let x = l; x <= r; x++){ const c = cy(x); if (y < c) continue;
+      if (y === c) set(x, y, rib); else if (y === c + 1) set(x, y, ribLo);
+      else { const t = (x - l) / Math.max(1, r - l); set(x, y, [0, 1, 2].map(i => Math.round(cl[i] * (1 - t) + cr[i] * t))); filled.push([x, y]); }
+      map[y * W + x] = 4; }
+    for (let x = l + 1; x < r; x++) if (cy(x) === y + 1 && mp(x, y) === 1) set(x, y, sh(px(x, y), -.1)); }   // the band's soft shadow on the neck
+  // shop art draws its own V collar (a colored line down the chest): smooth that wedge over with the cloth beside it
+  const vEnd = r0 + 18;
+  for (let y = r0 + 1; y <= vEnd; y++){ const wv = Math.round((vEnd - y) * .55) + 2, a = Math.round(cx - wv - 2), b = Math.round(cx + wv + 2);
+    if (mp(a, y) !== 4 || mp(b, y) !== 4) continue; const ca = px(a, y), cb = px(b, y);
+    for (let x = a + 1; x < b; x++){ if (mp(x, y) !== 4 || y <= cy(x) + 1) continue; const t = (x - a) / (b - a); set(x, y, [0, 1, 2].map(i => Math.round(ca[i] * (1 - t) + cb[i] * t))); filled.push([x, y]); } }
+  // rows carried across separately can band: soften the patch top to bottom
+  const fset = new Set(filled.map(([x, y]) => y * W + x));
+  for (let pass = 0; pass < 2; pass++){ const nx = filled.map(([x, y]) => { const n = [px(x, y)]; for (const yy of [y - 1, y + 1]) if (fset.has(yy * W + x)) n.push(px(x, yy)); return [0, 1, 2].map(i => Math.round(n.reduce((s, c) => s + c[i], 0) / n.length)); });
+    filled.forEach(([x, y], i) => set(x, y, nx[i])); }
+  // the band carries on over the shoulders a little, so it reads as one ring
+  for (const s of [-1, 1]) for (let k = 0; k <= 3; k++){ const x = s < 0 ? l0 - k : rr0 + k; if (mp(x, r0) === 4) set(x, r0, k === 3 ? sh(rib, -.08) : rib); if (mp(x, r0 + 1) === 4 && k < 2) set(x, r0 + 1, ribLo); }
+  // a jersey's collar band is two-tone
+  if (tags.has('number')) for (let x = l0; x <= rr0; x++){ const c = cy(x) + 1; if (mp(x, c) === 4) set(x, c, sh(rib, -.28)); }
+  return img;
+}
+// Stitching and folds every top has: a stitched hem, stitched sleeve hems, folds at the armpits and the waist.
+function clothDetail(img, map, look){
+  const K = garbKit(img, map, look); if (!K) return img;
+  const {W, G, tags, mp, px, set, sh, tL, tR} = K, {yArm, yBot, Ci, hw} = G;
+  if (['plates', 'pauldrons', 'chain', 'robe', 'coat'].some(t => tags.has(t))) return img;
+  const shirt = (x, y) => mp(x, y) === 4, on = (x, y, k) => { if (shirt(x, y)) set(x, y, sh(px(x, y), k)); };
+  // sleeve hems: the lowest sleeve pixel of each column gets a dark edge, a dotted stitch two rows up
+  for (let x = 0; x < W; x++){ if (x >= Ci - hw && x <= Ci + hw) continue;
+    let b = -1; for (let y = G.yTop; y < yArm + 4; y++) if (shirt(x, y) && !shirt(x, y + 1) && mp(x, y + 1) !== 4) b = y;
+    if (b < 0 || b < G.yTop + 4) continue; if (tags.has('long')) continue;   // long sleeves end in a cuff of their own
+    on(x, b, -.1); if (x % 2 === 0) on(x, b - 2, -.08); }
+  if (!tags.has('belt')){
+    // the hem: a stitch line two rows above the bottom edge
+    for (let x = tL(yBot) + 2; x <= tR(yBot) - 2; x++) if (x % 2 === 0 && !(tags.has('zip') && Math.abs(x - Ci) <= 1)) on(x, yBot - 3, -.08);
+    // soft folds where the cloth gathers at the waist: short diagonals from each side in toward the middle
+    for (const s of [-1, 1]) for (const [y0, len] of [[yBot - 9, 5], [yBot - 6, 4]]){ const x0 = s < 0 ? tL(y0) + 2 : tR(y0) - 2;
+      for (let k = 0; k < len; k++){ const x = x0 - s * k, y = y0 + Math.floor(k / 3), f = k === len - 1 ? .5 : 1; on(x, y, -.05 * f); on(x, y - 1, .03 * f); } } }
+  // armpit folds: two short lines running from the armpit down and in
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++){ const y = yArm + 1 + k, x = (s < 0 ? tL(y) + 1 : tR(y) - 1) - s * (k >> 1); on(x, y, -.1); }
+  // set-in sleeves: a stitched seam where each sleeve joins the body
+  if (!tags.has('tank')) for (const s of [-1, 1]) for (let y = G.yTop + 3; y < yArm; y++){ const x = Ci + s * hw; if (shirt(x, y) && shirt(x - s, y) && shirt(x + s, y)) on(x, y, y % 2 ? -.09 : -.04); }
+  // jerseys: breathable mesh panels down the sides
+  if (tags.has('number')) for (let y = yArm + 2; y <= yBot - 3; y++) for (const s of [-1, 1]) for (let k = 2; k <= 5; k++){ const x = s < 0 ? tL(y) + k : tR(y) - k; if ((x + y) % 2 === 0) on(x, y, -.07); }
+  // a soft sheen down the lit (left) side of the chest
+  for (let y = G.yC + 2; y < yArm + 6; y++) for (const k of [4, 5]){ const x = tL(y) + k; if (shirt(x, y)) on(x, y, k === 4 ? .04 : .025); }
+  // prints, patches, stripes, numbers and zips sit on the cloth: a lit top edge and a soft shadow under each shape.
+  // A pixel is part of a print when it is clearly brighter than the cloth or a different, saturated color.
+  const hsl = [], y0 = G.yTop, y1 = yBot + 2;
+  for (let y = y0; y <= y1; y++) for (let x = tL(y); x <= tR(y); x++) if (shirt(x, y)) hsl.push(rgbHsl(...px(x, y)));
+  if (hsl.length > 40){ const med = k => hsl.map(c => c[k]).sort((a, b) => a - b)[hsl.length >> 1], bh = med(0), bs = med(1), bl = med(2);
+    const hueOff = h => { const d = Math.abs(h - bh) % 1; return Math.min(d, 1 - d) * 360; };
+    const pr = new Set(); for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++){ if (!shirt(x, y)) continue; const [h, s, l] = rgbHsl(...px(x, y));
+      if (l > bl + .2 || (s > .3 && hueOff(h) > 28 && Math.abs(l - bl) < .45)) pr.add(y * W + x); }
+    // stray single pixels are shading, not a print
+    for (const p of [...pr]){ let n = 0; for (const o of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (pr.has(p + o)) n++; if (n < 2) pr.delete(p); }
+    const isP = (x, y) => pr.has(y * W + x), shadow = [], lit = [];
+    for (const p of pr){ const x = p % W, y = (p - x) / W;
+      if (shirt(x, y - 1) && !isP(x, y - 1)) lit.push([x, y]);
+      for (const [dx, dy] of [[0, 1], [1, 1]]) if (shirt(x + dx, y + dy) && !isP(x + dx, y + dy)) shadow.push([x + dx, y + dy]); }
+    for (const [x, y] of lit) set(x, y, sh(px(x, y), .07));
+    for (const [x, y] of new Map(shadow.map(q => [q[1] * W + q[0], q])).values()) set(x, y, sh(px(x, y), -.1)); }
+  // the weave of the cloth itself: a faint texture, different per fabric
+  const tex = tags.has('vneck') ? (x, y) => ((x + y) % 2 === 0 && (x * 3 + y) % 5 === 0 ? -.035 : 0)   // gi cotton: a coarse weave
+    : tags.has('hood') || tags.has('quilt') ? (x, y) => (x % 4 === 0 && y % 3 === 0 ? .018 : 0)           // fleece: soft flecks
+    : tags.has('zip') ? (x, y) => ((x - y + 300) % 9 === 0 ? .03 : 0)                                    // nylon: a faint diagonal sheen
+    : (x, y) => (x % 2 === 0 && y % 2 === 0 && (x + y) % 4 === 0 ? -.025 : 0);                            // jersey knit
+  for (let y = y0; y <= yBot; y++) for (let x = 0; x < W; x++) if (shirt(x, y)){ const k = tex(x, y); if (k) on(x, y, k); }
+  // the body's shape under the cloth: a soft shadow under the chest and down the far (right) side
+  for (let y = G.yC + 9; y <= G.yC + 10; y++) for (let x = Ci - hw + 3; x <= Ci + hw - 3; x++) on(x, y, y === G.yC + 9 ? -.035 : -.02);
+  for (let y = yArm; y <= yBot - 1; y++) for (const k of [1, 2]) on(tR(y) - k, y, k === 1 ? -.05 : -.03);
+  return img;
+}
+// Where a top meets the pants: the art draws a flat hem and a hard dark line (and on higher ranks a stitched belt)
+// under it. Soften that into the shirt's own shadow, let the hem cast a shadow onto the waistband, and round its corners.
+function blendHem(img, map, look){
+  const K = garbKit(img, map, look); if (!K) return img;
+  const {G, tags, mp, px, set, sh, op} = K, {yBot, Ci, hw} = G;
+  if (['robe', 'coat', 'belt', 'pauldrons', 'plates'].some(t => tags.has(t))) return img;
+  const W = K.W, run = G.cover(yBot, Ci); if (!run) return img; const [L, R] = run, half = Math.max(4, (R - L) / 2), mid = (L + R) / 2;
+  const put = (x, y, c, m) => { set(x, y, c); map[y * W + x] = m; }, hems = {};
+  // a line of the art's outline left running across the pants (the higher ranks' belt edge): the pants close over it
+  if (look.garb) for (let y = yBot; y <= yBot + 16; y++) for (let x = L - 2; x <= R + 2; x++)
+    if (mp(x, y) === 0 && op(x, y) && rgbHsl(...px(x, y))[2] < .25 && mp(x, y - 1) === 5 && (mp(x, y + 1) === 5 || mp(x, y + 2) === 5)) put(x, y, px(x, y - 1), 5);
+  // 1. a top is worn over the hips, not tucked in at the waist: carry it D rows further down. The hem band (trim,
+  // cuffs, stitching: the bottom four rows) moves down whole; the body of the shirt above it stretches to meet it.
+  const D = tags.has('tank') ? 4 : 6; let h0 = 99999, hMax = -1;
+  for (let x = L; x <= R; x++){
+    let h = -1; for (let y = yBot + 12; y >= yBot - 3; y--) if (mp(x, y) === 4){ h = y; break; } if (h < 0) continue;   // shop art carries the shirt down over the old belt
+    let p0 = -1; for (let y = h + 1; y <= h + 8; y++) if (mp(x, y) === 5){ p0 = y; break; } if (p0 < 0 || p0 - h > 4) continue;   // a wide band is a real belt (the ranks' own gear): leave it
+    const f = (x - mid) / half, nh = h + D - (Math.abs(f) > .8 ? 1 : 0);   // the corners turn up a touch
+    const band = [0, 1, 2, 3].map(k => px(x, h - 3 + k)), body = px(x, h - 4);
+    for (let y = h - 3; y <= nh; y++){ const i = y - (nh - 3); put(x, y, i >= 0 ? band[i] : sh(body, -.015 * (y - h + 4)), 4); }
+    hems[x] = nh; h0 = Math.min(h0, h); hMax = Math.max(hMax, nh);
+    // drape: the cloth falls in soft vertical folds into the hem
+    if (Math.abs(Math.round(x - mid)) % 7 === 3) for (let k = 4; k <= 9; k++){ const y = nh - k; if (mp(x, y) !== 4) break; set(x, y, sh(px(x, y), -.06 + (k - 4) * .008)); if (k <= 6 && mp(x + 1, y) === 4) set(x + 1, y, sh(px(x + 1, y), .035)); } }
+  if (hMax < 0) return img;
+  // 2. and wide enough to cover them: on every row of the lengthened part, the shirt reaches the body's outer edge
+  // (pants and their outline), keeping a dark outline of its own; the last rows flare a pixel over the background
+  const lim = 8;
+  for (let y = h0 - 1; y <= hMax; y++) for (const s of [-1, 1]){
+    if (!op(Ci, y)) continue; let e = Ci;
+    while (op(e + s, y) && [4, 5].includes(mp(e + s, y)) && (s < 0 ? e + s >= L - lim : e + s <= R + lim)) e += s;   // the body's silhouette (cloth only, never into an arm or cape)
+    if (op(e + s, y) && mp(e + s, y) === 0) e += s;   // and one pixel of its outline
+    let xi = e - s; while (mp(xi, y) !== 4 && Math.abs(xi - Ci) > 2) xi -= s; if (mp(xi, y) !== 4) continue;
+    const hx = hems[Math.max(L, Math.min(R, xi))] ?? hMax; if (y > hx) continue;
+    const c = px(xi, y); for (let t = xi + s; t !== e; t += s) put(t, y, sh(c, -.05), 4);
+    if (e !== xi){ put(e, y, sh(c, -.42), 0);
+      if (y >= hx - 2 && !op(e + s, y)){ put(e, y, sh(c, -.1), 4); put(e + s, y, sh(c, -.42), 0); } }   // the flare
+    hems[e] = hx; }
+  // 3. the hem casts a soft shadow on the pants just below it
+  for (const k of Object.keys(hems)){ const x = +k; let b = -1; for (let y = hMax + 1; y >= h0 - 4; y--) if (mp(x, y) === 4){ b = y; break; } if (b < 0) continue;
+    const base = px(x, b);
+    if (mp(x, b + 1) === 5 || (mp(x, b + 1) === 0 && mp(x, b + 2) === 5)){ const pants = px(x, b + 3), a = sh(base, -.24), q = sh(pants, -.14);
+      put(x, b + 1, [0, 1, 2].map(i => Math.round((a[i] + q[i]) / 2)), 5);
+      if (mp(x, b + 2) === 5) set(x, b + 2, sh(px(x, b + 2), -.08)); if (mp(x, b + 3) === 5) set(x, b + 3, sh(px(x, b + 3), -.03)); } }
+  return img;
+}
+// Pants: slanted front pockets at the hips, stitched along their edge
+// Jersey numbers: the shop icon's number gets stretched and broken on the body (wider ranks, the female chest), so it is
+// wiped and drawn again crisp and centered on the chest, in the number color with a contrasting edge and a soft shadow.
+function jerseyNum(img, map, look){
+  const K = garbKit(img, map, look); if (!K || !K.tags.has('number')) return img;
+  const {W, G, mp, px, set, sh} = K, {yC, yBot, Ci, hw} = G, parts = String(look.garb).split('|'), n = String(GARB[parts[0]][1] ?? 1);
+  const SH = hexRgbA(look.top || '#888888'), ST = hexRgbA(parts[1] || '#ffffff'), EM0 = hexRgbA(parts[2] || parts[1] || '#ffffff');
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), lum = c => rgbHsl(...c)[2], lSH = lum(SH), [hSH, sSH] = rgbHsl(...SH);
+  const offHue = c => { const [h, s2] = rgbHsl(...c), dh = Math.abs(h - hSH) % 360; return sSH > .2 && s2 > .2 && Math.min(dh, 360 - dh) > 40; };   // a faded copy of the old number
+  // 1. wipe: in the middle of the chest, pixels much nearer the number or edge colors than the shirt, or far darker than it
+  const x0 = Ci - Math.round(hw * .8), x1 = Ci + Math.round(hw * .8), y0 = yC - 2, y1 = yBot - 1, mask = new Set();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){ if (mp(x, y) !== 4) continue; const c = px(x, y), ds = dist(c, SH);
+    if ((ds > 50 && Math.min(dist(c, EM0), dist(c, ST)) < ds) || offHue(c) || lum(c) < lSH - .25 || (lSH < .3 && lum(c) > lSH + .3)) mask.add(y * W + x); }
+  for (const k of mask){ const x = k % W, y = (k - x) / W; let c = null;   // the nearest clean cloth on the same row, so the shading carries across
+    for (let s = 1; s < 30 && !c; s++) for (const xx of [x - s, x + s]) if (!c && mp(xx, y) === 4 && !mask.has(y * W + xx)) c = px(xx, y);
+    set(x, y, c || SH); }
+  // 2. the number: 3×5 digits at double size, with a light top row and a darker lower half for a stitched-on look
+  const sc = 2, gw = 3 * sc, gap = 3, tw = n.length * gw + (n.length - 1) * gap, nx = Ci - Math.floor(tw / 2), ny = yC + Math.max(5, Math.round((yBot - yC) * .32));   // mid-chest, clear of necklaces
+  let EM = dist(EM0, SH) < 60 ? (dist(ST, SH) >= 60 ? ST : (lSH > .5 ? sh(SH, -.45) : sh(SH, .45))) : EM0;
+  let bl = 0, bn = 0; for (let y = ny; y < ny + 5 * sc; y++) for (let x = nx; x < nx + tw; x++) if (mp(x, y) === 4){ bl += lum(px(x, y)); bn++; }
+  const lB = bn ? bl / bn : lSH;   // the cloth actually behind the number
+  if (Math.abs(lum(EM) - lB) < .32){ const [h, s2] = rgbHsl(...EM); EM = hslRgb(h, s2, lB > .5 ? Math.max(.08, lB - .45) : Math.min(.92, lB + .45)); }   // always stands out from the shirt
+  const EDGE = dist(ST, EM) >= 60 && dist(ST, SH) >= 40 ? ST : (lum(EM) > .5 ? sh(SH, -.32) : sh(SH, .3));
+  const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
+  const on = new Set(); [...n].forEach((ch, i) => { const s = DIG[+ch] || DIG[1]; for (let j = 0; j < 5; j++) for (let q = 0; q < 3; q++) if (s[j * 3 + q] === '1')
+    for (let a = 0; a < sc; a++) for (let b = 0; b < sc; b++) on.add((ny + j * sc + b) * W + nx + i * (gw + gap) + q * sc + a); });
+  const paint = (x, y, c) => { if (mp(x, y) === 4) set(x, y, c); };
+  for (const k of on){ const x = k % W, y = (k - x) / W;   // shadow, then edge, around every lit pixel
+    for (const [dx, dy] of [[1, 1], [2, 1], [1, 2]]) if (!on.has((y + dy) * W + x + dx)) paint(x + dx, y + dy, sh(px(x + dx, y + dy), -.12)); }
+  // the edge runs around the outside only: the holes in 8, 0, 6, 9 and 4 stay shirt-colored so the digits stay readable
+  const bx0 = nx - 2, bx1 = nx + tw + 1, by0 = ny - 2, by1 = ny + 5 * sc + 1, out = new Set(), st = [by0 * W + bx0];
+  while (st.length){ const k = st.pop(); if (out.has(k) || on.has(k)) continue; const x = k % W, y = (k - x) / W; if (x < bx0 || x > bx1 || y < by0 || y > by1) continue; out.add(k); st.push(k + 1, k - 1, k + W, k - W); }
+  for (const k of on){ const x = k % W, y = (k - x) / W; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (out.has((y + dy) * W + x + dx)) paint(x + dx, y + dy, EDGE); }
+  for (const k of on){ const x = k % W, y = (k - x) / W, top = !on.has((y - 1) * W + x); paint(x, y, top ? sh(EM, .1) : y >= ny + 6 ? sh(EM, -.07) : EM); }
+  return img;
+}
+function pantsDetail(img, map, look){
+  const K = garbKit(img, map, look); if (!K) return img;
+  const {G, tags, mp, px, set, sh} = K; if (tags.has('robe') || tags.has('coat')) return img;
+  const run = G.cover(G.yBot, G.Ci); if (!run) return img; const [L, R] = run;
+  const top = x => { for (let y = G.yBot - 3; y < G.yBot + 16; y++) if (mp(x, y) === 5) return y; return -1; };
+  for (const s of [-1, 1]){ const xs = s < 0 ? L + 7 : R - 7, t0 = top(xs); if (t0 < 0) continue;
+    for (let k = 0; k <= 5; k++){ const x = xs + s * k, y = t0 + 1 + k; if (mp(x, y) !== 5 || y <= top(x)) continue;
+      set(x, y, sh(px(x, y), -.13)); if (mp(x - s, y) === 5) set(x - s, y, sh(px(x - s, y), .05));   // the opening, lit on its inner lip
+      if (k % 2 === 0 && mp(x - 2 * s, y) === 5) set(x - 2 * s, y, sh(px(x - 2 * s, y), -.05)); } }   // stitching beside it
+  return img;
+}
 // The art's shirt dips into a notch between the trapezius and the shoulder, so the slope beside the neck reads as a
 // pointed collar. Tees, gis and jerseys don't have one: fill the notch so the shoulder line runs smoothly from the neck
 // out to the arm. Only gaps open to the outside are filled (seams and armour lines stay); real collars (polos, jackets) keep theirs.
@@ -10147,7 +10345,7 @@ function paintGarb(img, map, look){
     for (let y = yTop; y <= yB; y++){ const tL = torsoL(Math.min(y, yBot)), tR = torsoR(Math.min(y, yBot)), v = tv(y);
       for (let x = tL; x <= tR; x++){ const belt = y > yBot && op(x, y) && mp(x, y) !== 1, vee = icClosed && y <= yC + 3 && mp(x, y) === 1 && Math.abs(x - Ci) < hw * .5;
         if (!((shirt(x, y) && !isSlv(x, y)) || belt || vee)) continue; const c = ic(IC.iL + (x - tL) / Math.max(1, tR - tL) * (IC.iR - IC.iL), v);
-        if (c) put(x, y, c, belt || vee ? 0 : .2); else if (tank && shirt(x, y) && y < yC + 14){ let k = 1, sk = null; for (; !sk && k < 14; k++) for (const xx of [x - k, x + k]) if (!sk && isSlv(xx, y)) sk = px(xx, y); set(x, y, sk || neckSkin); } } }   // the arm's own tone   // around a tank's straps: bare shoulder
+        if (c){ put(x, y, c, belt || vee ? 0 : .2); if (belt) map[y * W + x] = 4; } else if (tank && shirt(x, y) && y < yC + 14){ let k = 1, sk = null; for (; !sk && k < 14; k++) for (const xx of [x - k, x + k]) if (!sk && isSlv(xx, y)) sk = px(xx, y); set(x, y, sk || neckSkin); } } }   // the arm's own tone   // around a tank's straps: bare shoulder
     if (!has.has('tank')) for (const s of [-1, 1]){ const S0 = s < 0 ? IC.sl : IC.sr, pts = SLV.filter(([x]) => s < 0 ? x < Ci : x > Ci); if (S0.bot < 0 || !pts.length) continue;
       const ys = pts.map(p => p[1]), a0 = Math.min(...ys), a1 = Math.max(...ys), row = new Map();
       for (const [x, y] of pts){ const r = row.get(y) || [x, x]; r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); row.set(y, r); }

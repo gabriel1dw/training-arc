@@ -103,6 +103,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
   // item packs (items-pack-*.js) push into window.TA_ITEM_PACKS; they are merged in the first time the shop needs data
   function mergePack(d, p) {
     Object.assign(d.items, p.items || {});
+    if (window.TA_POLISH) TA_POLISH(p.items);   // packs that arrive later get the fresh aura, dye and title icons too
     const add = (key, src) => Object.entries(src || {}).forEach(([shop, ids]) => { const s = d.shops[shop]; if (s) s[key] = [...new Set([...(s[key] || []), ...ids])]; });
     add('pool', p.pools); add('wear', p.wear);
     d.weekly = [...new Set([...(d.weekly || []), ...(p.weekly || [])])];

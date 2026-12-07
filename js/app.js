@@ -1403,10 +1403,15 @@ function partMaps(dec, hasCape, hairZone){
       if (Y >= 166 && x >= 36 && x <= 92 && l >= .07 && isGold(hu, s, l)){ map[p] = 6; continue; }
       if (l < .07 || isGold(hu, s, l)) continue;                     // outlines, gold trim
       const side = x < 42 || x > 86, wrist = x < 36 || x > 91, isCape = side && cape.has(h);
+      if (isCape && Y >= 98 && Y < 109){ map[p] = 7; continue; }   // the cape carries on past the belt rows (left unmapped, it kept its old color there)
       if (Y >= 44 && Y < 98){ if (isCape && Y >= 60) map[p] = 7; else if (!(Y >= 68 && wrist)) map[p] = 4; continue; }
       if (Y >= 109 && Y < 166){ if (isCape) map[p] = 7; else if (!(wrist && Y < 132)) map[p] = 5; continue; }
       if (Y >= 176 && x >= 36 && x <= 92) map[p] = 6;
     }
+    // Wristbands can share the cape's colors: anything "cape" straight above a hand is the wristband, not the cape
+    if (hasCape) for (const left of [true, false]){ let a = W, b = -1;
+      for (let y = dy + 120; y <= dy + 128; y++) for (let x = left ? 0 : 83; x < (left ? 46 : W); x++) if (map[y * W + x] === 1){ a = Math.min(a, x); b = Math.max(b, x); }
+      if (b >= a) for (let y = dy + 96; y < dy + 122; y++) for (let x = a; x <= b; x++) if (map[y * W + x] === 7) map[y * W + x] = 0; }
     return map;
   });
   // The breathing frames drop the torso a little, so the shirt's hem (and a sleeve's edge) can slip out of
@@ -2605,7 +2610,7 @@ function normalize(s){
   for (const h of s.history) if (!h.iso){ const d = new Date(`${h.date} ${yr}`); if (!isNaN(d)) h.iso = ymd(d > new Date() ? new Date(`${h.date} ${yr - 1}`) : d); }
   return s;
 }
-function save(){ slotMemo = undefined; if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); remindSoon(); }   // saves the profile in use (and refreshes phone reminders)
+function save(){ slotMemo = undefined; if (!KEY) return; cloudMark(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} touchProfile(); remindSoon(); widgetSoon(); }   // saves the profile in use (and refreshes phone reminders)
 
 /* ---------- Math ---------- */
 const inc = () => S.unit === 'lb' ? 5 : 2.5;
@@ -3095,7 +3100,7 @@ function closingWords(s){
 function scrollHTML(){
   if (!S.prefs.quotes) return '';
   const fit = ALL_QUOTES.filter(quoteFits), q = fit[seeded('scroll' + todayIso(), fit.length)];
-  return `<section class="day-scroll" aria-label="Scroll of the day"><p class="ds-h">Scroll of the day</p><p class="ds-q">“${q.text}”</p><p class="ds-by">${q.by}</p></section>`;
+  return `<section class="day-scroll" aria-label="Scroll of the day"><p class="ds-h">Scroll of the day</p><p class="ds-q">“${q.text}”</p><p class="ds-by">${window.TA_PORTRAITS && TA_PORTRAITS.url(q.by) ? faceHTML(q.by, 'ds-face') : ''}${q.by}</p></section>`;
 }
 
 // B: the quote in a speech bubble on your character's stage. Its own button, so tapping it shows the next
@@ -3134,8 +3139,8 @@ const FLAME = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColo
 // Each plays once per run of an arc. Your path decides which master speaks; one of your rivals always has an opinion.
 const MASTER_FOR = {power:'Master Kaito', strong:'Master Kaito', cali:'Sensei Rin', pilates:'Sensei Rin', sculpt:'Sensei Rin', build:'Grandmaster Hoshi', glute:'Grandmaster Hoshi',
   sprint:'Coach Tetsu', run:'Coach Tetsu', athlete:'Coach Tetsu', sport:'Coach Tetsu', fighter:'Champion Ryo'};
-const SPEAKER_LOOK = {'Master Kaito':['MK', '#f3c94a'], 'Sensei Rin':['SR', '#7fd1ff'], 'Grandmaster Hoshi':['GH', '#c79bff'], 'Coach Tetsu':['CT', '#ff9a5a'], 'Champion Ryo':['CR', '#ff5a6e'],
-  'Rival Daichi':['RD', '#e14b4b'], 'Rival Itsuki':['RI', '#4c9aff'], 'Rival Akane':['RA', '#ff4f8b'], 'Rival Yuki':['RY', '#9fe7ff'],
+const SPEAKER_LOOK = {'Master Kaito':['MK', '#f3c94a'], 'Sensei Rin':['SR', '#7fd1ff'], 'Grandmaster Hoshi':['GH', '#c79bff'], 'Coach Tetsu':['CT', '#6f86ff'], 'Champion Ryo':['CR', '#ff5a6e'],
+  'Rival Daichi':['RD', '#e14b4b'], 'Rival Itsuki':['RI', '#e04fc0'], 'Rival Akane':['RA', '#ff4f8b'], 'Rival Yuki':['RY', '#c94ae8'],
   'Spirit of the Dojo':['✦', '#9fe3c8'], 'Your Future Self':['YOU', '#ffffff'], 'Old Master Goro':['OG', '#d8b48a']};
 // Each rival's own lines for the arc scenes: start (two takes), right before the boss, and after the win (two takes)
 const RIVAL_LINES = {
@@ -3182,16 +3187,20 @@ function playStory(lines, done){
   dlg.showModal(); storyShow();
 }
 function storyShow(){
-  const dlg = document.getElementById('story'), [who, text] = story.lines[story.i], [ini, col] = SPEAKER_LOOK[who] || ['?', '#ccc'], last = story.i === story.lines.length - 1;
-  dlg.innerHTML = `<div class="story-card" style="--sc:${col}"><div class="story-lines" aria-hidden="true"></div>
-    <div class="story-who"><span class="story-face">${ini}</span><b>${esc(who)}</b></div>
+  const dlg = document.getElementById('story'), [who, text, cue] = story.lines[story.i], col = speakerColor(who), last = story.i === story.lines.length - 1, scene = sceneURL(cue);
+  const prevScene = story.i > 0 ? (story.lines[story.i - 1] || [])[2] : null;
+  const kind = who === '' ? ' is-narr' : who === 'Lesson' ? ' is-lesson' : who === 'Chapter' ? ' is-chapter' : who === 'Next' ? ' is-next' : '';
+  dlg.innerHTML = `<div class="story-card${kind}${scene ? ' has-scene' : ''}" style="--sc:${col}"><div class="story-lines" aria-hidden="true"></div>
+    ${scene ? `<img class="story-scene${cue !== prevScene ? ' new' : ''}" src="${scene}" alt="">` : ''}
+    ${kind ? `<div class="story-who story-tag">${who === 'Lesson' ? '✦ What you learned' : who === 'Chapter' ? 'Your story' : who === 'Next' ? 'Next time…' : ''}</div>` : `<div class="story-who">${faceHTML(who)}<b>${esc(who)}</b></div>`}
     <p class="story-text" aria-live="polite">${esc(text)}</p>
-    <div class="story-foot"><button type="button" class="wk-link" data-act="storySkip">Skip</button><span class="story-dots">${story.lines.map((_, k) => `<i class="${k === story.i ? 'on' : ''}"></i>`).join('')}</span>
+    <div class="story-foot"><button type="button" class="story-skip" data-act="storySkip">Skip ⏭</button><span class="story-dots">${story.lines.map((_, k) => `<i class="${k === story.i ? 'on' : ''}"></i>`).join('')}</span>
       <button type="button" class="btn btn-power btn-sm" data-act="storyNext" autofocus>${last ? "Let's go" : 'Next'}</button></div></div>`;
+  scenePlay(dlg.querySelector('.story-scene'), cue);
   if (!reduceMotion){ const el = dlg.querySelector('.story-text'), full = el.textContent; el.textContent = ''; let k = 0;
     const tick = () => { if (!story || !el.isConnected) return; el.textContent = full.slice(0, ++k); if (k < full.length) setTimeout(tick, 16); }; tick(); }
 }
-function storyEnd(){ const dlg = document.getElementById('story'); if (dlg.open) dlg.close(); const done = story && story.done; story = null; if (done) done(); }
+function storyEnd(){ sceneStop(); const dlg = document.getElementById('story'); if (dlg.open) dlg.close(); const done = story && story.done; story = null; if (done) done(); }
 // Play a scene once (per arc run), then carry on with whatever was next
 function storyGate(kind, then, key){
   const p = prog(); key = key || `${p.id}#${S.arcs || 0}:${kind}`;
@@ -3202,9 +3211,10 @@ function storyGate(kind, then, key){
 // Escape skips the scene but still carries on to the workout
 document.getElementById('story')?.addEventListener('cancel', e => { e.preventDefault(); storyEnd(); });
 // The victory scene waits until the workout summary is closed
-function storyAfter(){ if (!(S.storyNext || S.petEvolve || S.petUp || S.petReact) || document.getElementById('wkDone')?.open || document.getElementById('story')?.open) return;
-  const k = S.storyNext, ev = S.petEvolve, up = S.petUp, re = S.petReact; S.storyNext = null; S.petEvolve = null; S.petUp = null; S.petReact = null; save();
+function storyAfter(){ if (!(S.storyNext || S.sideNext || S.petEvolve || S.petUp || S.petReact) || document.getElementById('wkDone')?.open || document.getElementById('story')?.open) return;
+  const k = S.storyNext, side = S.sideNext, ev = S.petEvolve, up = S.petUp, re = S.petReact; S.storyNext = null; S.sideNext = null; S.petEvolve = null; S.petUp = null; S.petReact = null; save();
   const lines = k && S.prefs.story ? storyLines('win', allProgs().find(x => x.id === k.prog) || prog()) : [];
+  if (side && S.prefs.story){ try { lines.push(...sideLines(side)); S.storySeen = {...(S.storySeen || {}), [side]:1}; save(); } catch (e) {} }
   if (ev && shopItem(ev.id)){ const it = shopItem(ev.id), form = PET_FORMS[ev.form][1];
     lines.push(['Spirit of the Dojo', `Wait... ${petName(it.id)} is glowing!`], ['Spirit of the Dojo', `It grew into its ${form} form: ${perkOf(it).text}, and a new bonus: ${PET_FORM_PERK[ev.form]}.`]); }
   const said = re && shopItem(re.id) ? petLine(re.id, re.kind) : '';
@@ -3212,6 +3222,356 @@ function storyAfter(){ if (!(S.storyNext || S.petEvolve || S.petUp || S.petReact
   else if (up && shopItem(up.id)) toast(`${petName(up.id)} reached Lv ${up.lv}!${said ? ' ' + said : ''}`);
   else if (said) toast(said);
 }
+// Faces: the drawn portrait when there is one (portraits script), the initials badge otherwise
+const initialsOf = who => (SPEAKER_LOOK[who] || [])[0] || who.split(/[\s,]+/).filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join('').slice(0, 2) || '?';
+const speakerColor = who => (SPEAKER_LOOK[who] || [])[1] || (window.TA_PORTRAITS && TA_PORTRAITS.color(who)) || '#c9bfe0';
+// Your Future Self is you, years from now: female heroes get the female portrait
+const picName = who => who === 'Your Future Self' && S.hero && S.hero.gender === 'female' ? 'Your Future Self (female)' : who;
+function faceHTML(who, cls = 'story-face'){ let u = null; try { u = window.TA_PORTRAITS && (TA_PORTRAITS.url(picName(who)) || TA_PORTRAITS.url(who)); } catch (e) {}
+  return u ? `<img class="${cls} has-pic" src="${u}" alt="">` : `<span class="${cls}">${esc(initialsOf(who))}</span>`; }
+
+/* ---------- Rival race ---------- */
+// Each week one of your two rivals races your weekly XP. Their target is what you usually earn in a week (your
+// average workout times your weekly goal), give or take a little: show up for every session and it's close, go all
+// in and you win. It's set once at the start of the week so it never moves under you. They train Mon, Tue, Thu, Fri.
+const RACE_GRIND = 60, RACE_DAYS = [0, 1, 3, 4];
+const avgWorkoutXp = () => { const L = S.log.filter(l => l.xp > 0 && !l.bossFight).slice(0, 12); return L.length ? L.reduce((t, l) => t + l.xp, 0) / L.length : 120; };
+function raceNow(){
+  const ws = weekStart(todayIso()); if (S.race && S.race.ws === ws) return S.race;
+  const rv = myRivals()[seeded('race' + ws, 2)], f = .92 + seeded('racef' + ws, 21) / 100;   // 0.92 to 1.12 of your usual week
+  S.race = {ws, rv, target:Math.max(100, Math.round(avgWorkoutXp() * weekGoal() * f / 10) * 10)}; save(); return S.race;
+}
+// The rival's XP so far: each of their sessions lands around 6 pm on its day
+function raceRival(r){ const d = (Date.now() - fromYmd(r.ws).getTime()) / 864e5;
+  return Math.round(r.target * RACE_DAYS.filter(x => x + .75 <= d).length / RACE_DAYS.length); }
+const RACE_LINES = {
+  'Rival Daichi':{start:"New week. I'm going to bury you.", lead:"You're ahead? Enjoy it while it lasts.", behind:"Is that all? I'm already past you.", win:"...Fine. You won this week. Don't get used to it.", lose:"Ha! Another week, another win for me."},
+  'Rival Itsuki':{start:"I've calculated your week. You won't catch me.", lead:"Ahead of my projection. Interesting.", behind:"Exactly as predicted. You're behind.", win:"You beat my numbers. I'll need a new model.", lose:"The data doesn't lie. My week, again."},
+  'Rival Akane':{start:"New week! I'm not losing to you again!", lead:"Wait, you're AHEAD?! Not for long!", behind:"Catch me if you can!", win:"Ugh! Fine, you win this one. Rematch next week!", lose:"Told you! This week was MINE!"},
+  'Rival Yuki':{start:"A new week. I'll be one step ahead, as always.", lead:"You're ahead. I'm... mildly impressed.", behind:"You're behind. Breathe, then move.", win:"You won. Truly well done. Next week I won't hold back.", lose:"My week. Rest, then try again."}};
+function raceHTML(){
+  if (!S.prefs.story) return '';
+  const r = raceNow(), me = weekNums(r.ws).wx, them = raceRival(r), max = Math.max(r.target, me, 1), nm = r.rv.replace('Rival ', ''), rec = S.raceRec || {w:0, l:0}, L = RACE_LINES[r.rv];
+  const line = !me && !them ? L.start : me >= them ? L.lead : L.behind;
+  return `<div class="race" style="--rc:${speakerColor(r.rv)}">${faceHTML(r.rv, 'race-face')}
+    <div class="race-body"><div class="race-top"><b>Rival race</b><span class="fine num">vs ${esc(nm)} · ${rec.w}–${rec.l}</span></div>
+      <div class="race-row"><span>You</span><span class="race-bar"><i class="me" style="width:${Math.min(100, me / max * 100)}%"></i></span><b class="num">${fmt(me)}</b></div>
+      <div class="race-row"><span>${esc(nm)}</span><span class="race-bar"><i class="them" style="width:${Math.min(100, them / max * 100)}%"></i></span><b class="num">${fmt(them)}</b></div>
+      <p class="race-line">“${esc(line)}” <span class="fine">Finish line ${fmt(r.target)} XP · win +${RACE_GRIND} Grind</span></p></div></div>`;
+}
+// When the week is over: a win pays out and both go on your record
+function raceSettle(lw){
+  const r = S.race; if (!r || r.ws !== lw) return null;
+  const me = weekNums(lw).wx, win = me > 0 && me >= r.target;
+  const rec = S.raceRec || {}; S.raceRec = {w:(rec.w || 0) + (win ? 1 : 0), l:(rec.l || 0) + (win ? 0 : 1)};
+  S.raceLast = {ws:lw, rv:r.rv, win};
+  if (win && window.TA_SHOP) TA_SHOP.addCoins(RACE_GRIND);
+  return {rv:r.rv, win, me, them:r.target};
+}
+
+/* ---------- Episodes ---------- */
+// Every week is an episode: a title card on your first workout of the week, and a preview in the weekly recap
+const epNum = ws => Math.max(1, Math.round((dayNum(ws) - dayNum(weekStart(S.startedOn || todayIso()))) / 7) + 1);
+const EP_TITLES = ["Iron Doesn't Lie", 'The Weight of Tomorrow', 'Sweat and Resolve', 'Just One More Rep', 'The Path Grows Steep', 'Forged in Silence',
+  'An Unbreakable Spirit', 'The Mountain Calls', 'Chalk, Steel and Stubbornness', 'The Long Road Up', 'When the Bar Bends', 'A Promise to Myself',
+  'No Shortcuts', 'The Quiet Grind', 'Stronger Than Yesterday', 'The Fire Within', 'Lessons From the Floor', 'Breaking the Plateau', 'Rise Before the Sun', 'The Heaviest Doubt'];
+function episodeTitle(ws){
+  try {
+    const p = prog(), plan = projectPlan(addDays(ws, 6)), days = Array.from({length:7}, (_, i) => plan[addDays(ws, i)]).filter(Boolean), last = S.raceLast;
+    if (days.some(x => !x.deload && isBoss(p, x.w, x.d))) return `${bossName(p)} Appears!`;
+    if (deloadOn() || days.some(x => x.deload)) return 'The Calm Before the Storm';
+    if (days.some(x => !x.deload && x.w === 0 && x.d === 0)) return `A New Arc: ${p.name}`;
+    if (last && last.ws === addDays(ws, -7) && seeded('epr' + ws, 2)) { const nm = last.rv.replace('Rival ', ''); return last.win ? `${nm} Wants a Rematch` : `${nm}'s Winning Streak?`; }
+    const n = streakInfo(logsByDay(), todayIso()).n; if (n >= 30 && !seeded('eps' + ws, 3)) return `${n} Days of Fire`;
+  } catch (e) {}
+  return EP_TITLES[seeded('ep' + ws, EP_TITLES.length)];
+}
+function episodeGate(then){
+  const ws = weekStart(todayIso());
+  if (!S.prefs.story || S.epSeen === ws) return then();
+  S.epSeen = ws; save();
+  const el = document.createElement('div'); el.className = 'ep-card'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<div class="ep-lines" aria-hidden="true"></div><div class="ep-in"><small class="num">Episode ${epNum(ws)}</small><b>${esc(episodeTitle(ws))}</b><span>Tap to begin</span></div>`;
+  let gone = false;
+  const go = () => { if (gone) return; gone = true; document.removeEventListener('keydown', key); el.classList.add('out'); setTimeout(() => { el.remove(); then(); }, reduceMotion ? 0 : 260); };
+  const key = e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } };
+  el.addEventListener('click', go); document.addEventListener('keydown', key);
+  document.body.appendChild(el); buzz([30, 40, 60]); setTimeout(go, 3200);
+}
+
+/* ---------- Side stories ---------- */
+// Short scenes for milestones: a new rank, your first PR, streaks of 7/30/100/365 and coming back after 10+ days away.
+// One per workout at most, each once (a comeback can happen again). They play after the workout summary.
+const RIVAL_SIDE = {
+  'Rival Daichi':{rank:'A new rank? Don\'t think this makes us even.', pr:"A PR? ...Fine. I'm breaking mine tomorrow.", streak:"That many days? Hmph. I've never missed one either.", back:"Where were you? I got bored winning by myself."},
+  'Rival Itsuki':{rank:'New rank. I updated my notes on you.', pr:'A new record. Statistically overdue. Well done.', streak:'Consistency is the only stat that matters. Yours is... acceptable.', back:"You were gone. I noticed. Don't make me notice again."},
+  'Rival Akane':{rank:"New rank?! Okay, now it's personal!", pr:'A PR?! Write it down. Then watch me beat it!', streak:"That streak is kind of amazing. Don't tell anyone I said that.", back:"You're back! ...I mean, whatever. Good. Let's go."},
+  'Rival Yuki':{rank:'A new rank suits you. Keep climbing.', pr:'A record falls quietly. Well done.', streak:'Day after day. That is how mountains move.', back:'Welcome back. The bar waited for you. So did I.'}};
+function sideCheck(prsN, oldXp){
+  const seen = S.storySeen || {}, t = todayIso(), a = rankFor(oldXp), b = rankFor(S.xp);
+  const prev = S.log.slice(1).find(l => l.iso && l.iso < t), n = streakInfo(logsByDay(), t).n, m = [7, 30, 100, 365].find(x => n === x);
+  S.sideNext = a.k !== b.k && RANKS.indexOf(b) > RANKS.indexOf(a) && !seen['m:rank' + b.k] ? 'm:rank' + b.k
+    : prsN && S.prs === prsN && !seen['m:firstpr'] ? 'm:firstpr'
+    : m && !seen['m:streak' + m] ? 'm:streak' + m
+    : prev && dayNum(t) - dayNum(prev.iso) >= 10 ? 'back:' + t : null;
+}
+function sideLines(k){
+  const p = prog(), m = MASTER_FOR[p.path] || 'Master Kaito', name = S.hero.name || 'Hero', rv = myRivals()[seeded('side' + k, 2)], R = RIVAL_SIDE[rv];
+  if (k === 'm:firstpr') return [[m, `${name}. Do you feel that? Your first record just fell.`], [rv, R.pr], ['Your Future Self', 'I still remember this one. It was the first of many.']];
+  if (k.startsWith('m:streak')){ const n = +k.slice(8);
+    return [['Spirit of the Dojo', `${n} days without breaking. The dojo has been counting.`], [m, n >= 100 ? `${n} days, ${name}. Most people never find out what that feels like.` : `${n} days. This is how a habit becomes who you are.`], [rv, R.streak]]; }
+  if (k.startsWith('m:rank')){ const i = RANKS.findIndex(x => x.k === k.slice(6));
+    if (LORE[i]){ loreMark(i); return loreLines(i); }   // a new rank opens the next chapter of the story
+    const r = RANKS[i] || rankFor(S.xp);
+    return [[m, `${r.k}-Rank. ${r.t}. You earned every letter of it, ${name}.`], [rv, R.rank], ['Your Future Self', 'Keep going. The view gets better from here.']]; }
+  return [['Spirit of the Dojo', 'The dojo lights flicker on again...'], [m, `${name}. You came back. That's the hardest rep there is.`], [rv, R.back]];
+}
+
+/* ---------- The story (lore) ---------- */
+// Nine chapters, one per rank. You walk into Sato's run-down gym, wake the Spirit of the Dojo, and climb from F to SSS;
+// each chapter is about getting stronger as a person too (showing up, discipline, honesty, humility, patience,
+// kindness, making peace with your past, friendship, passing it on). Your two rivals grow with you, from mocking you
+// to training beside you. Rivals follow your character: the hot-headed one (Daichi or Akane) and the calm one
+// (Itsuki or Yuki). '' is the narrator; 'Lesson' closes each chapter.
+function loreCtx(){ const [rA, rB] = myRivals(); return {N:S.hero.name || 'Hero', rA, rB, a:rA.replace('Rival ', ''), b:rB.replace('Rival ', '')}; }
+const LORE = [
+  {title:'The Gym at the Edge of the Forest', virtue:'Showing up', lesson:"Strength starts the day you decide to show up, not the day you feel ready.",
+    next:'A stranger in a white gi. A rival with a loud mouth. And a promise that\'s harder to keep than it looks.',
+    lines:({N}) => [['@', 'rain'], ['', 'You have started a hundred things. New plans. New diets. New Mondays. You quit every one of them.'],
+      ['', 'Tonight it is raining, and you are walking with no reason to go home: past the last streetlight, where the road turns to gravel and the forest begins.'],
+      ['', 'Through the trees, a cracked sign buzzes: SATO\'S GYM. Ivy has swallowed half the walls. A FOR SALE notice is nailed to the door, signed by Apex Fitness, the glass tower downtown.'],
+      ['@', 'gym:0'], ['Granny Sato, gym owner', "Oh! A customer? ...Sorry, it's been a while. Apex wants the land. I close at the end of the season."],
+      ['Granny Sato, gym owner', 'Forty years this place was full. Then the town grew the other way, and everyone forgot the road out here.'],
+      ['Granny Sato, gym owner', 'My husband used to say a gym is just a room until someone refuses to give up in it.'],
+      ['Granny Sato, gym owner', `The bar still works, though. Go on, ${N}. Lift something.`],
+      ['', 'You lift. It is heavy and clumsy and your arms shake. Rain drips through the roof into a bucket. Something in your chest says: you\'ll quit this too.'],
+      ['', 'You do one more rep anyway.'],
+      ['@', 'shrine:1'], ['', 'On the dusty shrine shelf in the corner, a candle that has been cold for years flickers on by itself.'],
+      ['Spirit of the Dojo', '...Someone finished a rep they wanted to quit. I had almost forgotten the feeling.'],
+      ['Spirit of the Dojo', 'I am what is left of every effort ever given in this room. When the effort stops, I sleep. When it returns, so do I.'],
+      ['Spirit of the Dojo', `You are weak, ${N}. That is fine. Everyone who was ever strong once stood exactly where you stand, shaking.`],
+      ['Spirit of the Dojo', 'Nine candles sit on this shelf. Light them all, and this gym will never go dark again.'],
+      ['@', 'gym:0.1'], ['Granny Sato, gym owner', "Same time tomorrow? ...I'll leave the lights on."],
+      ['@', 'fireflies'], ['', 'The rain has stopped. The meadow beside the gym is full of fireflies, drifting up out of the wet grass like sparks.'],
+      ['', 'For the first time in a long time, you want tomorrow to come.']]},
+  {title:'The First Fire', virtue:'Discipline', lesson:"Motivation comes and goes. Discipline is what shows up when it's gone.",
+    next:'Ego, pride and one bad lift. Someone you can\'t stand is about to need your help.',
+    lines:({N, rA, a}) => [['@', 'gym:0.15'], ['', 'Two weeks. The excitement is gone. The Couch Golem, the voice that always says "tomorrow", is louder than ever.'],
+      ['@', 'storm'], ['', 'Then a storm hits the forest. Thunder rattles your window at 5 a.m. Every part of you says: not today. Nobody would blame you.'],
+      ['', 'You go anyway, soaked to the bone. The gym door is already unlocked. Sato is inside with a pot of tea and two cups, as if she knew.'],
+      ['@', 'door'], ['', 'You beat it anyway, one boring morning at a time. That morning, a man in a faded white gi is standing at the door, not coming in.'],
+      ['Granny Sato, gym owner', '...Kaito. Twelve years, and you finally walk back up that road.'],
+      ['Master Kaito', "I was Sato's best student. Then Apex offered me money and a poster on the wall, and I left without saying goodbye."],
+      ['Master Kaito', 'I blew out my knee chasing their records. They replaced me in a week. I was too ashamed to come back.'],
+      ['Master Kaito', `But I heard someone woke the old dojo. Tell me, ${N}. Why do you train?`],
+      ['Master Kaito', 'Any answer is fine except "because I felt like it". Feelings quit on cold mornings. You need something that doesn\'t.'],
+      ['@', 'waterfall'], ['', 'Before sunrise, Kaito leads you up a deer trail behind the gym to a waterfall, white and roaring and freezing cold.'],
+      ['Master Kaito', "Stand under it. Every morning, before you lift. Not to get tough. To prove to yourself you'll show up when it's hard."],
+      ['@', 'gym:0.15'], [rA, `Ha! A beginner taking lessons from an Apex reject. I'm ${a}. I train downtown, at a real gym. Not a shed in the woods.`],
+      [rA, "This place is a museum. Everybody quits. You'll be gone in a month, like everybody always is."],
+      ['', 'The words land somewhere old. Somewhere that has heard them before, from people who were right.'],
+      ['Master Kaito', `Let them talk. The cure for doubt isn't an argument, ${N}. It's tomorrow morning. And the one after that.`],
+      ['Master Kaito', '...And Sato. I\'m sorry. If you\'ll have me, I would like to teach here again.'],
+      ['@', 'shrine:2'], ['Spirit of the Dojo', 'Two candles. One for the student who stayed. One for the teacher who came home.']]},
+  {title:'Honest Reps', virtue:'Honesty', lesson:'Lying to the bar only cheats one person. Honest reps build honest strength.',
+    next:'Your first meet. A quiet rival with a notebook. And the hardest thing to lose: your pride.',
+    lines:({N, rA, a}) => [['@', 'gym:0.3'], ['', 'Past the Iron Slime the weights get heavier, and so does the temptation. A little bounce. A shorter rep. Nobody would know.'],
+      ['Coach Tetsu', `Whoa, whoa, whoa! Half reps? ${N}, who exactly are you trying to impress?`],
+      ['Coach Tetsu', "The bar doesn't care about your ego. Load what you can really lift. Full range. Every time. The numbers will come, and they'll be real."],
+      ['@', 'forest'], ['', 'Tetsu drags tractor tires and old logs into the clearing behind the gym and hangs a climbing rope from the biggest oak.'],
+      ['Coach Tetsu', "Out here nothing lies to you. A log is as heavy as it is. Flip it ten times, honest, and you'll feel what real strength is."],
+      ['@', 'apex'], ['', `That evening, downtown, a crash echoes through Apex. ${a} is on the floor, clutching a shoulder, under a bar loaded far too heavy.`],
+      ['', 'The Apex trainers step around. One of them is already taking ' + a + '\'s photo off the wall of champions.'],
+      ['@', 'rain'], ['', 'You put the bar back, pick up their bag, and walk them all the way out past the last streetlight, to the only place still open: Sato\'s.'],
+      ['@', 'clinic'], ['Healer Aya', 'Nothing torn. Just pride. Two weeks of rest, then you lift what you can really lift. Deal?'],
+      [rA, '...My whole life people said I\'d never amount to anything. So I lift more than everyone. Then nobody can say it.'],
+      [rA, "Stupid, right? I got so busy proving them wrong I forgot to actually get strong."],
+      ['', 'You don\'t laugh. You know exactly what that feels like.'],
+      [rA, "...Don't make it weird. I'm still going to beat you. Honestly, this time."],
+      ['@', 'campfire'], ['', 'That night Tetsu builds a fire in the clearing. Sparks climb into the stars. He is quiet for a long time.'],
+      ['Coach Tetsu', "When I was young I was the strongest man in the region. On paper. I padded one lift, once, to win a title. Nobody ever found out."],
+      ['Coach Tetsu', "Didn't matter. I knew. Every trophy after that felt borrowed. Twenty years I've been earning it back, one honest rep at a time."],
+      ['Coach Tetsu', "Don't sell yours that cheap, kid. Nothing you can win is worth more than being able to look at yourself."],
+      ['@', 'shrine:3'], ['Spirit of the Dojo', 'Three candles. Strength built on lies collapses. Yours will hold.']]},
+  {title:"The Rival's Shadow", virtue:'Humility', lesson:'Losing well is a skill. Learn from everyone, even the people who beat you.',
+    next:'The numbers stop moving. Apex makes Sato an offer. And for the first time, you think about quitting.',
+    lines:({N, rB, b}) => [['@', 'meet'], ['', 'After the Barbell Knight, you enter your first city meet. In the warm-up room, someone is watching you and writing.'],
+      [rB, `I'm ${b}. I've read every log you've posted. Your squat is strong. Your pride is stronger. That will cost you today.`],
+      ['', `${b} wins by a single rep. You want to blame the judges, the floor, the weather, anything but yourself.`],
+      ['Sensei Rin', `Breathe. Then go and shake their hand, ${N}.`],
+      ['', 'It\'s the hardest walk of your life, ten steps across a gym floor. You ask them how they pace their sets.'],
+      ['', `${b} stares at you for a long moment. Then the notebook closes.`],
+      ['@', 'rooftop'], [rB, 'Three years ago I was the best junior lifter in the country. At nationals, I froze under the bar. In front of everyone.'],
+      [rB, "Since then I plan everything. Every rep, every rival, so I'm never surprised again. ...Nobody has ever asked me how. They just get angry."],
+      [rB, `You're an interesting rival, ${N}. I don't have a page for you yet.`],
+      ['@', 'festival'], ['', `The summer festival lights up the shrine in town. Lanterns, fried food, fireworks. You run into ${b} by the goldfish stall, notebook tucked in a sleeve.`],
+      [rB, "I'm told festivals are for having fun. I don't have any data on that. ...Show me how it's done?"],
+      ['', `You lose every game. ${b} wins a goldfish and has no idea what to do with it. It is, somehow, the best night of the summer.`],
+      ['@', 'lake'], ['', 'That night, Sensei Rin is sitting at the end of the old dock on the lake behind the gym, perfectly still. She pats the boards beside her.'],
+      ['Sensei Rin', 'The ego wants to win every day. The student wants to learn every day. Only one of them keeps getting stronger.'],
+      ['Sensei Rin', 'You lost the meet and won a friend. Most people never learn that trade is worth it.'],
+      ['@', 'shrine:4'], ['Spirit of the Dojo', 'Four candles. Your strength grows. So does something harder to see.']]},
+  {title:'The Plateau', virtue:'Patience', lesson:"Progress isn't a straight line. Keep showing up through the flat parts; that's where it's built.",
+    next:'A kid nobody believes in walks through the door. This time, you\'re the one who has to believe.',
+    lines:({N, rA, b}) => [['@', 'gym:0.45'], ['', 'After the Storm Sprinter, nothing moves. Weeks of the same weights, the same numbers, the same reflection.'],
+      ['@', 'plateau'], ['', 'Ahead rises the Plateau Titan: a wall of grey stone that doesn\'t care how hard you push.'],
+      ['@', 'gym:0.45'], ['', 'Then a letter arrives. Apex has made Sato a final offer. If the gym doesn\'t have thirty members by the end of the season, the bulldozers come.'],
+      ['', 'There are eleven. You look at the stuck numbers in your log and hear the old voice: this is where you always quit.'],
+      ['@', 'bamboo'], ['', 'An old man finds you in the bamboo grove past the gym, punching the air until your knuckles ache.'],
+      ['Old Master Goro', 'Heh. Pushing a mountain with your face all red. I did the same, sixty years ago, in this exact grove.'],
+      ['Old Master Goro', 'Bamboo grows roots underground for years before it shoots up. You cannot see roots. That does not mean they are not growing.'],
+      ['@', 'snow'], ['', 'Winter comes, and the numbers still won\'t move. Goro takes you up the mountain pass to carry logs through knee-deep snow.'],
+      ['Old Master Goro', 'Cold is honest. It does not care how you feel. Every step you take anyway is a root growing where no one can see.'],
+      ['@', 'clinic'], ['Healer Aya', `And sleep, ${N}. Eat. Rest days are training too. You can't build anything on an empty body.`],
+      ['@', 'run'], [rA, "I hit a wall last month. Packed my bag to quit. ...Then I saw you running the river path at six a.m., stuck, and still out there."],
+      [rA, "So I stayed. 'Cause you didn't leave. Guess that makes it your fault I'm still lifting."],
+      ['@', 'gym:0.45'], ['', `${b} has started coming in on Thursdays. Neither of you mentions it.`],
+      ['Old Master Goro', 'Patience is not waiting. Patience is working while nothing seems to happen. The mountain is made of small steps.'],
+      ['@', 'shrine:5'], ['Spirit of the Dojo', 'Five candles. The gym is warm again. People are starting to take the forest road again.']]},
+  {title:'Carry Others', virtue:'Kindness', lesson:'Real strength is measured by how many people you help stand up.',
+    next:'The Shadow Self knows every excuse you ever made. To pass it, you\'ll have to face who you used to be.',
+    lines:({N, rB}) => [['@', 'rain'], ['', 'The Plateau Titan cracks at last. And on a rainy night, a skinny kid stands dripping in the doorway, too scared to come in.'],
+      ['Rookie Kenji', "H-hi. I'm Kenji. They laughed at me at Apex. I couldn't even lift the empty bar. I walked all the way out here... I'll go."],
+      ['', 'You remember a rainy night. A cracked sign. A voice that said: you\'ll quit this too. You open the door wider.'],
+      ['@', 'gym:0.7'], ['', 'You show Kenji how to hold the bar. Then you show him again. And again. You lose half your session. You don\'t care.'],
+      ['Rookie Kenji', "I did it! One rep! ...Nobody's ever waited for me before."],
+      ['@', 'river'], ['', 'By summer, Kenji is hopping the stepping stones across the river behind the gym. He falls in half the time. He laughs every time.'],
+      ['Captain Mira', `I run a team across town, ${N}. I came to scout your lifts. Instead I watched you spend an hour on a kid who can't lift anything.`],
+      ['Captain Mira', "Strong people are common. People who lift others up are rare. My team trains here from Monday. All nine of us."],
+      ['@', 'beach'], ['', 'On Saturdays, Mira takes everyone to the coast for sunrise sprints in the wet sand. Kenji finishes last every single time.'],
+      ['Rookie Kenji', "Last again! ...But I was last by less this week. Did you see? By less!"],
+      ['@', 'dawn'], ['', 'Kenji brings his cousins. Mira\'s team brings their friends. Kaito starts a beginners\' class. The ivy gets trimmed. The sign gets fixed.'],
+      ['@', 'kitchen'], ['Granny Sato, gym owner', 'Thirty-one members. I tore up Apex\'s letter this morning. ...My husband would have liked you.'],
+      [rB, "My notes say you lose ten minutes a session coaching the rookie. My notes also say the gym grew 180 percent. Worth it."],
+      ['@', 'shrine:6'], ['Spirit of the Dojo', 'Six candles. You no longer train only for yourself. That is when strength begins to mean something.']]},
+  {title:'The Mirror', virtue:'Self-acceptance', lesson:"Forgive who you were. You couldn't have become who you are without them.",
+    next:'The undefeated champion of Apex walks into Sato\'s gym. He didn\'t come to fight.',
+    lines:({N, rA}) => [['@', 'mirror'], ['', 'The gate to S-Rank has no monster. Only a mirror. And the reflection steps out wearing your face.'],
+      ['', 'The Shadow Self knows everything. Every skipped day. Every plan you abandoned. Every time you said "next Monday".'],
+      ['', '"You quit before," it says quietly. "You\'ll quit again. That\'s who you are. Why pretend?"'],
+      ['', 'You raise your fists. Every punch you throw, it throws back. You can\'t out-fight yourself.'],
+      ['Your Future Self', `Stop, ${N}. Don't fight it. Look at it.`],
+      ['Your Future Self', "That's not your enemy. That's who you were, before you had anyone. It was scared. It quit to protect you from failing."],
+      ['Your Future Self', 'Every skipped day, every doubt, every restart led you to that cracked sign in the rain. Thank them. Then let them go.'],
+      ['', 'You lower your fists. "Thank you," you tell the reflection. "I\'ll take it from here."'],
+      ['', 'The Shadow Self smiles, small and tired, the way you used to. Then it fades into warm light.'],
+      ['@', 'cliff'], ['', 'You open your eyes on a cliff above the valley at sunset. Far below: the forest, the river, the tiny roof of Sato\'s gym with its lights on.'],
+      ['Your Future Self', `Look how small it is from here. And look how much happened inside it. That's what a life is, ${N}. Small rooms, big changes.`],
+      ['@', 'gym:0.9'], ['Sensei Rin', 'Most people spend their whole lives fighting their past. You made peace with yours. That is the rarest strength I know.'],
+      ['@', 'hill'], [rA, "...So the legend thing is real, huh. Fine. You've earned it. Race you to the top of the hill. Doesn't mean I'll stop chasing you."],
+      ['@', 'shrine:7'], ['Spirit of the Dojo', 'Seven candles. The gym has not been this bright in thirty years.']]},
+  {title:'Forge of Bonds', virtue:'Friendship', lesson:'Nobody gets strong alone. Honor the people who helped forge you.',
+    next:'The last gate. The top of the mountain. And the truth about what you were training all along.',
+    lines:({N, rA, rB, a, b}) => [['@', 'meet'], ['', 'The Gravity Dragon falls, and the city meet comes around again. This year, Apex sends its champion: Ryo, unbeaten for ten years.'],
+      ['Champion Ryo', `${N}. They say you're the next one. Let's see.`],
+      ['@', 'bench'], ['', 'Ryo is incredible. Every lift is perfect. And between lifts, Ryo sits alone with headphones on, talking to nobody.'],
+      ['@', 'meet'], ['', 'Across the room, Sato\'s gym is a mess: Kenji is shouting, Mira is pacing, ' + a + ' is arguing with ' + b + ' about rest times. It\'s loud. It\'s home.'],
+      ['', 'On the final lift, you miss. Ryo wins. But every single lifter from Sato\'s gym sets a personal record that day. Kenji lifts his bodyweight.'],
+      ['@', 'city'], ['Champion Ryo', '...I won. And nobody from Apex came over. You lost, and your whole team is carrying you on their shoulders.'],
+      ['Champion Ryo', "At the top, there's nobody to train with. Everyone's chasing you or afraid of you. It gets so quiet up there."],
+      ['@', 'forge'], ['Ironsmith Brann', "A blade alone is just metal. The hammer, the fire, the water and the smith make it a sword. People are the same, champ."],
+      ['@', 'wall'], ['', 'Brann hands Sato a new iron plate for the gym wall. Every member\'s name is stamped into it. There is space left at the bottom.'],
+      [rB, "We're training here for good now. Statistically it's the best gym in the county. ...And the company is good."],
+      [rA, "What they said. Also you owe me a rematch, " + N + "."],
+      ['Champion Ryo', "Hah. So that's your secret. ...Is there room on that plate for one more name?"],
+      ['@', 'station'], ['', 'A week later, the early train stops at the little country station by the forest. One passenger gets off, with one duffel bag.'],
+      ['Champion Ryo', "I left Apex. ...Don't make a speech. Just show me where the chalk is."],
+      ['@', 'shrine:8'], ['Spirit of the Dojo', 'Eight candles. Rivals became friends, and a champion found a home. Only one remains.']]},
+  {title:'Ascended', virtue:'Passing it on', lesson:'The strongest people make others stronger. Pass it on.',
+    lines:({N}) => [['@', 'bridge'], ['', 'The last path up the mountain crosses an old rope bridge over a misty gorge. It sways with every step. You don\'t look down. You don\'t look back.'],
+      ['@', 'mountain'], ['', 'Beyond the Final Rep God, at the top of the mountain, a woman with a star pin sits by a quiet fire as if she has been expecting you.'],
+      ['Grandmaster Hoshi', `Welcome, ${N}. I trained Sato's husband, long ago, in that same little gym at the edge of the forest. Every master in your story began there.`],
+      ['Grandmaster Hoshi', 'You thought you were training your body. You were training your character the whole time. The body was only the proof.'],
+      ['Sage of the Mountain', 'Showing up. Discipline. Honesty. Humility. Patience. Kindness. Peace with yourself. Friendship. Those were the real ranks.'],
+      ['The Wandering Monk', 'And now the last one. It cannot be earned alone. It can only be given away.'],
+      ['@', 'stairs'], ['', 'You come down the mountain at dawn, past the waterfall, down the forest road. At Sato\'s gym, the ninth candle is still dark.'],
+      ['@', 'gym:1'], ['', 'In the corner, Kenji is kneeling beside a nervous newcomer who can\'t lift the empty bar, saying the exact words you once said to him.'],
+      ['Rookie Kenji', "It's okay. Everybody starts here. One more rep. ...See? I'll wait for you. Same time tomorrow?"],
+      ['@', 'shrine:9'], ['', 'The ninth candle lights.'],
+      ['Spirit of the Dojo', 'I told you I am made of every effort given in this room. Yours is part of me now. Kenji\'s will be next. Then theirs.'],
+      ['Spirit of the Dojo', `The gym will never go dark again, ${N}. Not because you got strong. Because you made others strong.`],
+      ['@', 'dawn'], ['Granny Sato, gym owner', 'Forty years ago my husband said a gym is just a room until someone refuses to give up in it. ...Thank you for refusing.'],
+      ['@', 'blossom'], ['', 'Spring comes. The forest road is lined with blossoms now, and every morning new faces walk it, nervous, toward the sign that says SATO\'S GYM.'],
+      ['', 'Your training arc doesn\'t end here. It just became someone else\'s beginning.']]}];
+// ['@', 'gym:0.4'] lines are scene cues: they set the backdrop for the lines after them (scene name, then its option)
+function loreLines(i){ const c = LORE[i], x = loreCtx(), out = []; let sc = null;
+  for (const [w, t] of c.lines(x)){ if (w === '@'){ sc = t; continue; } out.push([w, t, sc]); }
+  const first = (out[0] || [])[2] || null, lastSc = (out[out.length - 1] || [])[2] || null;
+  return [['Chapter', `Chapter ${i + 1}: ${c.title}`, first], ...out, ['Lesson', `${c.virtue}. ${c.lesson}`, lastSc], ...(c.next ? [['Next', `Chapter ${i + 2}: ${LORE[i + 1].title}. ${c.next}`, lastSc]] : [])]; }
+// The backdrop picture for a cue like 'shrine:4' (needs the scenes art; no picture without it)
+function sceneURL(cue, t = 0){ if (!cue || !window.TA_SCENES) return null; const [n, v] = cue.split(':'), o = t ? {t} : {};
+  if (v != null){ if (n === 'shrine') o.lit = +v; else o.warm = +v; }
+  try { return TA_SCENES.url(n, o); } catch (e) { return null; } }
+// Scenes loop at about 8 fps while a story pop-up is open; the frame count carries on between lines so the loop never restarts
+let sceneTimer = 0, sceneT = 0;
+function sceneStop(){ clearInterval(sceneTimer); sceneTimer = 0; }
+function scenePlay(img, cue){ sceneStop(); if (!img || !cue || reduceMotion || !window.TA_SCENES || !TA_SCENES.frames) return;
+  const N = TA_SCENES.frames(cue.split(':')[0]) || 1; if (N < 2) return;
+  img.src = sceneURL(cue, sceneT % N) || img.src;
+  sceneTimer = setInterval(() => { if (!img.isConnected) return sceneStop(); sceneT = (sceneT + 1) % (N * 1000); const u = sceneURL(cue, sceneT % N); if (u) img.src = u; }, 125); }
+const loreOpen = i => i <= rankIdx();   // chapter 1 is open from the start, then one more per rank
+const loreRead = i => !!(S.loreRead || {})[i];
+function loreMark(i){ S.loreRead = {...(S.loreRead || {}), [i]:1}; save(); }
+function lorePlay(i){ if (!LORE[i] || !loreOpen(i)) return; loreMark(i); playStory(loreLines(i), () => { if (tab === 'progress' || tab === 'today') render(); }); }
+// Today: the next chapter you haven't read yet, if any
+function loreTodayHTML(){
+  if (!S.prefs.story) return '';
+  const i = LORE.findIndex((_, k) => loreOpen(k) && !loreRead(k)); if (i < 0) return '';
+  return `<button type="button" class="lore-new" data-act="lorePlay" data-v="${i}"><span class="lore-num num">${i + 1}</span>
+    <span class="lore-txt"><small>${i ? 'New chapter' : 'Your story begins'}</small><b>${esc(LORE[i].title)}</b><span class="fine">${esc(LORE[i].virtue)} · tap to read</span></span><span aria-hidden="true">›</span></button>`;
+}
+// The cast, met as the story goes: each one's role, what they stand for and who they are
+const CAST = [
+  ['Spirit of the Dojo', 0, 'Guardian of the dojo', "Not a ghost, exactly: what is left of every effort ever given in Sato's gym. It sleeps when people stop trying and wakes when someone finishes a rep they wanted to quit. It lights one candle for each rank you earn.",
+    {q:'When the effort returns, so do I.', train:'It does not lift. It remembers every rep anyone ever finished here.', love:'The sound of iron at dawn.', fear:'Silence in the dojo.', sig:"Lights a candle on the shrine shelf for every rank someone truly earns."}],
+  ['Granny Sato, gym owner', 0, "Owner of Sato's Gym", "Ran the gym at the edge of the forest with her late husband for forty years, until the town grew the other way and Apex came for the land. Feeds everyone, forgets nobody's name, and still quotes her husband: a gym is just a room until someone refuses to give up in it.",
+    {q:"Same time tomorrow? I'll leave the lights on.", train:'Deadlifts every Sunday, at eighty. Slowly. Perfectly.', love:'Full rooms, warm soup, and the old photo above the kitchen table.', fear:'Locking the door for the last time.', sig:"Her husband's old leather lifting belt, still hanging by the door."}],
+  ['Master Kaito', 1, 'Master · Discipline', "Sato's best student, until Apex offered him fame. He blew out his knee chasing their records, was replaced in a week, and stayed away for twelve years out of shame. Coming home was the hardest rep of his life. Now he stands under the waterfall every morning, bad knee and all.",
+    {q:'Feelings quit on cold mornings. Habits don\'t.', train:'The waterfall at sunrise, then slow, perfect kata.', love:'Early mornings when nobody is watching.', fear:'Letting another student down the way he let Sato down.', sig:"The faded white gi he left in, mended at the knee."}],
+  ['rA', 1, 'Rival · hot-headed', {'Rival Daichi':"Grew up hearing he'd never amount to anything, so he decided to out-lift everyone who said it. Ego lifting at Apex cost him a shoulder and his photo on their wall. Loud, stubborn, and fiercely loyal once you've earned it.",
+    'Rival Akane':"Grew up hearing she'd never amount to anything, so she decided to out-lift everyone who said it. Ego lifting at Apex cost her a shoulder and her photo on their wall. Loud, stubborn, and fiercely loyal once you've earned it."},
+    {q:"I'm still going to beat you. Honestly, this time.", train:'Heavy, loud and fast. Learning, slowly, to leave the ego at the door.', love:'Rematches. Spicy ramen. Winning, but also you, a little.', fear:'Proving everyone right about them.', sig:"A taped-up shoulder and the loudest \"LET'S GO\" in the county."}],
+  ['Coach Tetsu', 2, 'Coach · Honesty', "A former strongman champion with a shaved head, a grey-streaked beard and a scar through one brow, built like a door. He padded one lift to win a title when he was young, and has spent twenty years earning it back. He has watched a hundred talented athletes cheat their own reps and stall. He dragged the tires and logs into the forest clearing himself, and he flips them faster than anyone half his age.",
+    {q:'The bar doesn\'t care about your ego.', train:'Tire flips, log carries, rope climbs. Full range, no exceptions.', love:'A clean rep. Strong black coffee. A clean conscience.', fear:'Athletes who stop telling themselves the truth.', sig:"A wooden whistle on a braided cord, and taped knuckles from the log pile."}],
+  ['Healer Aya', 2, 'Healer · Recovery', 'Runs the tiny clinic on the forest road, full of jars, herbs and bandage rolls. Patches up every injury in town and lectures you about sleep the whole time. Believes rest is training too, and that most injuries start in the ego.',
+    {q:'Nothing torn. Just pride.', train:'Yoga by the river, long walks, and eight hours of sleep, no excuses.', love:'Herbal tea, early nights, and people who listen to their bodies.', fear:'Patients who come back with the same injury twice.', sig:"Herbal tea that tastes awful and works every time."}],
+  ['rB', 3, 'Rival · calm', {'Rival Itsuki':"Was the best junior lifter in the country until he froze under the bar at nationals. Since then he plans every rep and keeps a notebook on every lifter, so nothing can surprise him again. You were the first thing that did.",
+    'Rival Yuki':"Was the best junior lifter in the country until she froze under the bar at nationals. Since then she trains alone in silence and plans everything, so nothing can surprise her again. You were the first thing that did."},
+    {q:"I don't have a page for you yet.", train:'Precise, planned to the second, logged in a notebook. Thursdays at Sato\'s, though nobody mentions it.', love:'Quiet rooftops at night, perfect pacing, and a rival who surprises them.', fear:'Freezing under the bar again.', sig:"A battered notebook with a page for every rival. Yours is the thickest."}],
+  ['Sensei Rin', 3, 'Master · Humility', 'Teaches calisthenics, and the harder skill of losing well. Sits at the end of the dock on the lake behind the gym every night, perfectly still. Never raises her voice; never needs to.',
+    {q:'The student wants to learn every day.', train:'Handstands on the dock, slow and silent, as the sun goes down.', love:'Still water, honest losses and the first star of the night.', fear:'A talented student who can\'t admit they were wrong.', sig:"Sits perfectly still at the end of the lake dock at dusk."}],
+  ['Old Master Goro', 4, 'Old master · Patience', "Has trained at Sato's gym for sixty years and hit every plateau there is. Spends his evenings in the bamboo grove past the gym. Talks about bamboo a lot. He is usually right.",
+    {q:'You cannot see roots. That does not mean they are not growing.', train:'Slow, patient, the same simple drills for sixty years.', love:'Bamboo, green tea and young people who keep going anyway.', fear:'Nothing anymore. He outgrew it.', sig:"A cane cut from the bamboo grove, which he mostly uses to point."}],
+  ['Rookie Kenji', 5, 'Your first student', "Was laughed out of Apex for not lifting the empty bar, and walked all the way to the edge of the forest to try again. You were the first person who ever waited for him. Now he's the most eager member of the gym, falls in the river every week, and has started waiting for others.",
+    {q:"Nobody's ever waited for me before.", train:'The empty bar, then a little more, every single day. River stones on Saturdays.', love:'Snacks, his cousins, and the day he lifted his bodyweight.', fear:'Being laughed at again. Less every week.', sig:"Says \"one more rep\" to everyone, including himself."}],
+  ['Captain Mira', 5, 'Team captain · Leadership', 'Captains a team across town and scouts every promising lifter in the region. Measures strength by how many people you lift up, and moved her whole team to Sato\'s because of it.',
+    {q:'People who lift others up are rare.', train:'Team circuits. Nobody finishes until everybody finishes.', love:'A loud team, a tight huddle, and a rookie\'s first PR.', fear:'A team that only cares about its stars.', sig:"A team whistle and a clipboard full of everyone's names."}],
+  ['Your Future Self', 6, 'You, further down the road', 'The you who kept going. Broad-shouldered, silver-haired, half hidden in a hood. Shows up when you need to remember why you started, and knows that the person you used to be was never the enemy.',
+    {q:"That's not your enemy. That's who you were.", train:'Everything you\'re doing now, for years longer than you think you can.', love:'You. All of you, including the parts you used to hate.', fear:'Nothing. You already faced it.', sig:"A hooded cloak and a calm that only comes from years of showing up."}],
+  ['Champion Ryo', 7, 'Champion · ten years unbeaten', "Apex's poster face and the strongest lifter in the city. Won everything, and ate lunch alone every day. Found out at Sato's that a team is worth more than a title.",
+    {q:'At the top, it gets so quiet.', train:'Perfect technique, alone, headphones on. Learning to train with others.', love:'Hard competition, and, it turns out, noisy friends.', fear:'Being only a title, and nothing else.', sig:"Over-ear headphones he finally learned to take off."}],
+  ['Ironsmith Brann', 7, 'Smith · Gratitude', 'Runs a forge at the far end of the forest road and makes the bars and plates for half the county. Believes nothing strong was ever made alone, and stamped every member\'s name into the plate on Sato\'s wall.',
+    {q:'A blade alone is just metal.', train:'Twelve hours at the anvil. Arms like tree trunks.', love:'The ring of a good hammer strike, and thank-you notes.', fear:'Making something that breaks.', sig:"The names plate on the gym wall, with room left at the bottom."}],
+  ['Grandmaster Hoshi', 8, 'Grandmaster · Purpose', "Trained Sato's husband long ago, and every master in your story after him. Waits by a fire at the top of the mountain for whoever makes it there.",
+    {q:'You were training your character the whole time.', train:'Climbs the mountain stairs every day, at a pace nobody can match.', love:'Stars, old students, and the moment someone understands.', fear:'Strength with no purpose behind it.', sig:"A gold star hairpin, worn for a promise made long ago."}],
+  ['Sage of the Mountain', 8, 'Keeper of the mountain', 'Has watched the mountain longer than anyone remembers. Speaks rarely, and always about the climb rather than the top.',
+    {q:'Rest at the ledges. Never camp there.', train:'Breath, stillness, and walking the long way round.', love:'The view from halfway up.', fear:'Climbers who only care about the summit.', sig:"Answers questions with better questions."}],
+  ['The Wandering Monk', 8, 'Traveller', 'Walks from gym to gym with prayer beads and a straw hat. Never stays, never forgets a face, and teaches that the last rank can only be given away.',
+    {q:'It can only be given away.', train:'Ten thousand steps a day, between gyms and towns.', love:'Strangers who become students.', fear:'Staying too long in one place.', sig:"Walks the mountain road barefoot, in every season."}]];
+const castList = () => { const x = loreCtx(); return CAST.map(([w, ch, role, bio, more]) => { const who = w === 'rA' ? x.rA : w === 'rB' ? x.rB : w; return {who, ch, role, bio:typeof bio === 'string' ? bio : bio[who] || '', more:more || {}}; }); };
+function storyTabHTML(){
+  const cast = castList(), met = c => loreOpen(c.ch);
+  return `<section class="panel lore"><h3>Your story</h3><p class="fine">A new chapter opens with every rank. Getting stronger is only half of it.</p>
+    <ol class="lore-list">${LORE.map((c, i) => loreOpen(i)
+      ? `<li><button type="button" class="lore-ch" data-act="lorePlay" data-v="${i}"><span class="lore-num num">${i + 1}</span><span class="lore-txt"><b>${esc(c.title)}</b><span class="fine">${esc(c.virtue)}${loreRead(i) ? '' : ' · <em class="lore-dot">new</em>'}</span></span><span aria-hidden="true">›</span></button></li>`
+      : `<li><div class="lore-ch locked"><span class="lore-num num">${i + 1}</span><span class="lore-txt"><b>???</b><span class="fine">Opens at ${RANKS[i].k}-Rank</span></span><span aria-hidden="true">🔒</span></div></li>`).join('')}</ol></section>
+  <section class="panel"><h3>The cast</h3><div class="cast">${cast.map(c => met(c)
+      ? `<button type="button" class="cast-card" data-act="castOpen" data-v="${esc(c.who)}" style="--sc:${speakerColor(c.who)}">${faceHTML(c.who, 'cast-face')}<b>${esc(c.who.replace(/^Rival /, '').replace(/, gym owner$/, ''))}</b><small>${esc(c.role)}</small></button>`
+      : `<div class="cast-card locked"><span class="cast-face">?</span><b>???</b><small>Chapter ${c.ch + 1}</small></div>`).join('')}</div></section>`;
+}
+function castOpen(who){ const c = castList().find(x => x.who === who); if (!c || !loreOpen(c.ch)) return;
+  rvDlg(`<div class="cast-dlg" style="--sc:${speakerColor(who)}">${faceHTML(who, 'cast-big')}<b class="rl-h">${esc(who)}</b><p class="cast-role">${esc(c.role)}</p>${c.more.q ? `<p class="cast-q">“${esc(c.more.q)}”</p>` : ''}<p>${esc(c.bio)}</p>${c.more.train ? `<dl class="cast-more"><dt>Trains</dt><dd>${esc(c.more.train)}</dd><dt>Loves</dt><dd>${esc(c.more.love)}</dd><dt>Secretly fears</dt><dd>${esc(c.more.fear)}</dd>${c.more.sig ? `<dt>Signature</dt><dd>${esc(c.more.sig)}</dd>` : ''}</dl>` : ''}<p class="fine">First met in Chapter ${c.ch + 1}: ${esc(LORE[c.ch].title)}</p></div>
+    <div class="story-foot"><span></span><button type="button" class="btn btn-power btn-sm" data-act="rvClose">Close</button></div>`); }
 
 /* ---------- Pet profile ---------- */
 // Tap your pet to see it big: its name (yours to change), mood, level, every form it can grow into, what each
@@ -3733,7 +4093,7 @@ function viewToday(){
     </div></details>`;
   let h = todayHead() + gateCardHTML() + bannerHTML();
   h += sec('Today\'s workout', stage + list + restWarnHTML() + deloadHTML() + restDayHTML() + coachHTML());
-  h += sec('Goals', checkinHTML() + questsHTML() + todaySocial());
+  h += sec('Goals', checkinHTML() + loreTodayHTML() + raceHTML() + questsHTML() + todaySocial());
   h += sec('Events', eventHTML() + dxpHTML() + premBossHTML() + cmTodayHTML() + seasonHTML());   // the monthly season track, here as well as on Progress
   h += sec('Fuel', fuelHTML() + nutTodayHTML());
   if (!shut) h += scrollHTML();
@@ -5215,15 +5575,17 @@ function recapData(){
 function maybeRecap(){
   const ws = weekStart(todayIso()); if (S.recapSeen === ws || document.querySelector('dialog[open]')) return;
   if (!S.recapSeen){ S.recapSeen = ws; save(); return; }   // first week with this feature: start counting from now
-  const r = recapData(); S.recapSeen = ws;
+  const r = recapData(), race = raceSettle(r.lw); S.recapSeen = ws;
   if (r.crew && r.crew.top){ sdStats().carry = 1; trophyCheck(); }
-  save(); if (!r.me.wwk && !r.sds.length) return;
+  save(); if (!r.me.wwk && !r.sds.length && !race) return;
   rvDlg(`<b class="rl-h">Last week's recap</b><p class="fine">${fromYmd(r.lw).toLocaleDateString(undefined, {month:'short', day:'numeric'})} to ${fromYmd(addDays(r.lw, 6)).toLocaleDateString(undefined, {month:'short', day:'numeric'})}</p>
     <div class="rc-grid"><div><b class="num">${r.me.wwk}</b><small>Workouts</small></div><div><b class="num">${fmt(r.me.wsets)}</b><small>Sets</small></div><div><b class="num">${fmt(r.me.wx)}</b><small>XP</small></div><div><b class="num">${fmt(r.vol)}</b><small>${S.unit} moved</small></div></div>
     ${r.place ? `<p class="rc-line">🏆 You finished <b>${r.place === 1 ? '1st' : r.place === 2 ? '2nd' : r.place === 3 ? '3rd' : r.place + 'th'}</b> of ${r.of} on your friends' XP board.</p>` : ''}
     ${r.sds.map(s => `<p class="rc-line">${s.res === 'win' ? '⚔️ Beat' : s.res === 'loss' ? '💥 Lost to' : '🤝 Tied'} <b>${esc(s.n)}</b> in a showdown (${esc(SD_M[s.m][0].replace(' (est. max)', '').toLowerCase())}).</p>`).join('')}
     ${r.duos ? `<p class="rc-line">🤝 ${r.duos} duo quest${r.duos === 1 ? '' : 's'} done.</p>` : ''}
     ${r.crew ? `<p class="rc-line">🛡️ ${esc(r.crew.n)} earned ${fmt(r.crew.total)} XP together.${r.crew.top ? ' You carried the crew!' : ''}</p>` : ''}
+    ${race ? `<div class="rc-race" style="--rc:${speakerColor(race.rv)}">${faceHTML(race.rv, 'race-face')}<p><b>${race.win ? 'You won the rival race!' : 'Rival race lost'}</b> ${fmt(race.me)} vs ${fmt(race.them)} XP${race.win ? ` · +${RACE_GRIND} Grind` : ''}<br><i>“${esc(RACE_LINES[race.rv][race.win ? 'win' : 'lose'])}”</i></p></div>` : ''}
+    ${S.prefs.story ? `<div class="ep-tbc"><small class="num">Next: Episode ${epNum(ws)}</small><b>${esc(episodeTitle(ws))}</b><i>To be continued…</i></div>` : ''}
     <div class="story-foot"><span></span><button type="button" class="btn btn-power btn-sm" data-act="rvClose">New week. Let's go</button></div>`);
 }
 function rvAct(a, t){
@@ -8194,6 +8556,7 @@ function viewProgress(){
   </div>
   ${chartHTML()}${advStatsHTML()}${bwHTML()}`;
   if (progTab === 'rewards') return `${head}${seasonHTML()}${rewardsHTML()}${gatesHTML()}${achHTML()}${yir}`;
+  if (progTab === 'story') return `${head}${storyTabHTML()}`;
   if (progTab === 'log') return `${head}${historyHTML()}
   <details class="panel hist-max"><summary><h3>Max history</h3></summary>${hist ? `<div class="list">${hist}</div>` : '<p class="empty">No changes yet. Updated maxes and PRs show up here.</p>'}</details>`;
   return `${head}
@@ -8203,7 +8566,7 @@ function viewProgress(){
     <p class="fine">${MAX_LEVEL} levels, a new rank every ${LEVELS_PER_RANK}. Earn XP: +10 per set, up to +50 for clearing the day (scaled by how much you finished) and +${FULL_CLEAR} more for finishing every set, all multiplied by the arc's rank (×1 at E up to ×2 at S). New maxes from rep-out sets add +100. Each level takes more XP than the last, so every rank is earned.</p>
   </section>`;
 }
-const PROG_TABS = [['hero', 'Hero'], ['stats', 'Stats'], ['rewards', 'Rewards'], ['log', 'History']];
+const PROG_TABS = [['hero', 'Hero'], ['story', 'Story'], ['stats', 'Stats'], ['rewards', 'Rewards'], ['log', 'History']];
 var progTab = 'hero';
 
 /* ---------- Actions ---------- */
@@ -9064,6 +9427,7 @@ function renderWorkout(){
   setSprite('coachImg', formIdx(), S.hero.gender);
   page.querySelectorAll('.wk-demo').forEach(playDemo);
   if (keep){ const el = page.querySelector(keep); if (el && !el.disabled) el.focus({preventScroll:true}); }
+  liveSoon();   // the lock screen follows the workout
 }
 function openWorkout(){
   const plan = wkPlan(), first = plan.ex.find(e => !exDone(e)) || plan.ex[0], el = document.getElementById('workout');
@@ -9076,7 +9440,7 @@ function openWorkout(){
 }
 function closeWorkout(){
   const el = document.getElementById('workout'); if (el.hidden) return;
-  el.hidden = true; behind().forEach(x => x.inert = false); wk = null; stopRest(); clearTimeout(swTimer);
+  el.hidden = true; behind().forEach(x => x.inert = false); wk = null; stopRest(); clearTimeout(swTimer); liveEnd();
   render();
   document.querySelector('[data-act=startWk]')?.focus({preventScroll:true});
 }
@@ -9102,7 +9466,7 @@ let wkSummary = null;
 function completeWorkout(){
   const n = sessionSets();
   if (!n){ toast('Log at least one set first.'); return; }
-  stopRest();
+  stopRest(); liveEnd();
   const seqBefore = deloadOn() ? null : projectPlan(addDays(todayIso(), 42));   // the calendar's order, before this workout counts
   const plan = wkPlan(), {p, w, d, day} = plan, mult = XP_MULT[p.rank], old = S.xp, theme = wkTheme();
   const rows = plan.ex.map(e => {
@@ -9152,6 +9516,7 @@ function completeWorkout(){
   if (nw >= p.weeks.length){ nw = 0; arcDone = true; }
   if (boss && !bossWon){ nd = d; nw = w; arcDone = false; }   // the boss waits for a rematch
   if (bossWon) S.storyNext = {prog:p.id};   // the victory scene plays once the summary is closed
+  try { sideCheck(prs.length, old); } catch (e) {}   // a milestone scene (new rank, first PR, streak, comeback)
   // the feed: this workout, any new maxes, and the boss if it fell
   feedPost('workout', {day:day.name, prog:p.name, sets:n, full, xp:gain});
   for (const r of prs) feedPost('pr', {lift:r.e.lift, val:Math.round(r.pr), unit:S.unit});
@@ -9541,6 +9906,129 @@ function finish(){
   if (!sessionSets()){ toast('Check off at least one set first.'); return; }
   completeWorkout();
 }
+// iPhone widgets and the workout Live Activity (lock screen and Dynamic Island). Only in the App Store app, and only
+// once its build carries our TAWidgets plugin (native/ in the iOS repo); the website and older builds skip all of it.
+const taNx = () => { try { return isNativeApp() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('TAWidgets') ? Capacitor.Plugins.TAWidgets : null; } catch (e) { return null; } };
+let widgetT = null, widgetLast = '', widgetPicKey = '', liveT = null, liveLast = '', liveOn = false;
+function widgetSoon(){ if (!taNx()) return; clearTimeout(widgetT); widgetT = setTimeout(widgetSync, 1500); }
+const rankHex = k => (getComputedStyle(document.documentElement).getPropertyValue('--rank-' + String(k).toLowerCase()) || '').trim() || '#f0c94a';
+// What the widgets show: hero and level, the next 8 days of workouts (so Today's workout stays right without the
+// app open), this week's calendar, the streak and the latest PR
+function widgetData(){
+  const t = todayIso(), done = logsByDay(), plan = projectPlan(addDays(t, 8)), lv = levelInfo(S.xp), r = rankFor(S.xp), days = {}, p = prog();
+  // The day's lifts (warm-ups left out), first five, with their set counts
+  const exOf = pl => { try { return liveDay(p, pl.w, pl.d).ex.filter(x => !/warm-up/i.test(x.name)).slice(0, 5).map(x => ({n:x.name, s:x.sets.length})); } catch (e) { return []; } };
+  const bossOf = pl => { try { return !pl.deload && isBoss(p, pl.w, pl.d); } catch (e) { return false; } };
+  for (let i = 0; i < 8; i++){ const iso = addDays(t, i), pl = plan[iso], lg = done[iso] && done[iso][0];
+    days[iso] = lg ? {title:lg.day || 'Workout', sub:`Cleared · ${lg.sets || 0} sets${lg.xp ? ` · +${fmt(lg.xp)} XP` : ''}`, rest:false, done:true, ex:(lg.ex || []).slice(0, 5).map(x => ({n:x.name, s:(x.sets || []).length}))}
+      : pl ? {title:pl.name, sub:`${pl.prog} · week ${pl.w + 1}, day ${pl.d + 1}${pl.deload ? ' · deload' : ''}`, rest:false, done:false, ex:exOf(pl), boss:bossOf(pl), deload:!!pl.deload}
+      : {title:'Rest day', sub:'Rest days never break your streak.', rest:true, done:false}; }
+  const si = streakInfo(done, t), wsIso = weekStart(t);
+  const weekLogs = (S.log || []).filter(l => l.iso && weekStart(l.iso) === wsIso), weekXp = weekLogs.reduce((a, l) => a + (+l.xp || 0), 0);
+  const ws = weekStart(t), weekDays = Array.from({length:7}, (_, i) => addDays(ws, i)), miss = missMap(done, t, ws, addDays(ws, 6)), wplan = projectPlan(addDays(ws, 6));
+  const pr = (S.history || []).find(h => h.src === 'PR');
+  return {name:S.hero.name || 'Hero', rank:r.k, rankTitle:r.t, level:lv.L, pct:Math.min(1, lv.pct / 100), next:lv.L < MAX_LEVEL ? `${fmt(lv.toNext)} XP to Lv ${lv.L + 1}` : 'Max level',
+    color:rankHex(r.k), streak:si.n, weeks:weekStreak(), stage:heroStage(S), days, shields:Math.max(0, si.left), shieldCap:si.cap, weekXp,
+    aura:auraColor() || null, pet:(() => { const id = shopEq().pet; return id && shopItem(id) ? petName(id) : null; })(), petLv:(() => { const id = shopEq().pet; return id && shopItem(id) ? petLv(id) : null; })(),
+    week:weekDays.map(iso => ({d:fromYmd(iso).toLocaleDateString(undefined, {weekday:'narrow'}), k:calKind(iso, t, done, wplan, miss), t:iso === t})),
+    weekDone:weekDays.filter(iso => done[iso]).length, weekGoal:weekGoal(),
+    pr:pr ? `${LIFTS[pr.lift] || pr.lift} ${fmt(pr.val)} ${pr.unit}` : null, prDate:pr ? fromYmd(pr.iso).toLocaleDateString(undefined, {month:'short', day:'numeric'}) : null};
+}
+// Pictures: the hero sprite (Today's workout, lock screen) and the hero on their stage (Hero card), sent only when they change
+// An SVG string as a picture for a canvas (backdrops). CSS variables and animations don't reach inside, so fonts are spelled out.
+const svgImg = svg => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null);
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" ')
+    .replace(/var\(--display\)/g, "'Arial Black',Impact,sans-serif").replace(/var\(--label\)/g, 'Arial,sans-serif')); });
+const imgOf = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+async function widgetPics(){
+  const g = S.hero.gender, i = formIdx(), {style, acc} = S.hero[g], look = wornLook(g), stage = heroStage(S), eq = shopEq(), pet = eq.pet && shopItem(eq.pet) ? eq.pet : '';
+  const fl = flairsOn(), aura = auraColor(), pf = pet ? petForm(pet) : 0, petSrc = pet ? petIcon(pet) : '';
+  const key = [g, RANKS[i].k, lookKey(look, style, acc), stage, pet, pf, petSrc.length, fl.join(','), aura || '', (L => fl.map(id => flairSVG(id, L[id]).length).join(','))(layoutFlairs(fl))].join('|');
+  if (key === widgetPicKey) return null;
+  const fr = await spriteFrames(g, RANKS[i].k, look, style, acc), bmp = fr && fr[0] && fr[0].bmp; if (!bmp) return null;
+  const hero = document.createElement('canvas'); hero.width = bmp.width + 24; hero.height = bmp.height + 24; const h = hero.getContext('2d');
+  const glow = (ctx, x, y, w, ht, s) => { if (!aura) return; ctx.save(); ctx.shadowColor = aura;   // the same glow the app puts round an aura (2px and 7px)
+    for (const b of [7, 2]){ ctx.shadowBlur = b * 2 * s; ctx.drawImage(bmp, x, y, w, ht); } ctx.restore(); };
+  h.imageSmoothingEnabled = false; glow(h, 12, 12, bmp.width, bmp.height, 1); h.drawImage(bmp, 12, 12);
+  // The Hero card: stage, backdrops, the hero (with aura) and the pet at its form's size, like the Today banner
+  const W = 320, card = document.createElement('canvas'); card.width = card.height = W; const c = card.getContext('2d');
+  c.fillStyle = '#15111f'; c.fillRect(0, 0, W, W);
+  try { if (window.TA_STAGEFX) TA_STAGEFX.draw(card, stage, 4); } catch (e) {}
+  if (fl.length){ const lay = layoutFlairs(fl), fh = Math.round(W * 130 / 200);
+    for (const id of fl){ const im = await svgImg(flairSVG(id, lay[id])); if (im){ c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 2; c.drawImage(im, 0, W - fh, W, fh); c.restore(); } } }
+  const hh = 262, hw = Math.round(bmp.width * hh / bmp.height), hx = Math.round((W - hw) / 2), hy = W - hh - 6, s = hh / bmp.height;
+  c.imageSmoothingEnabled = false;
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(W / 2, W - 9, hw * .34, 7, 0, 0, Math.PI * 2); c.fill();   // floor shadow
+  glow(c, hx, hy, hw, hh, s); c.drawImage(bmp, hx, hy, hw, hh);
+  if (pet){ const im = await imgOf(petSrc);
+    if (im){ const ps = Math.round(70 * [1, 1.08, 1.16, 1.24][pf] || 70), px = W - ps - 8, py = W - ps - 8;
+      c.fillStyle = 'rgba(0,0,0,.38)'; c.beginPath(); c.ellipse(px + ps / 2, W - 10, ps * .3, 5, 0, 0, Math.PI * 2); c.fill();
+      c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 2; c.drawImage(im, px, py, ps, ps); c.restore();
+      if (pf === 3){ c.fillStyle = '#ffe680'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('✦', px + ps - 2, py + 10); } } }
+  widgetPicKey = key;
+  return {hero:hero.toDataURL('image/png').split(',')[1], card:card.toDataURL('image/png').split(',')[1]};
+}
+async function widgetSync(){
+  const nx = taNx(); if (!nx || !KEY) return;
+  try { const json = JSON.stringify(widgetData()), pics = await widgetPics();
+    if (json === widgetLast && !pics) return; widgetLast = json;
+    await nx.setWidget(Object.assign({json}, pics || {})); } catch (e) { widgetPicKey = ''; }
+}
+// The lock screen workout: the sets still to do, in the order the app will run them, so "Log set" works without the app open
+const restSecs = (e, s) => { const sec = restFor(e, s); return !sec || !S.prefs.restAuto ? 0 : Math.max(15, Math.round(sec * S.prefs.restScale / 15) * 15); };
+function liveQueue(plan){
+  const cur = plan.ex[wk.active], order = [cur, ...plan.ex.filter(x => x !== cur)], q = [];
+  for (const e of order){ if (!e) continue; const nx = e.sets.find(s => !setDone(s)), dr = nx ? wkDraft(e) : null;
+    for (const s of e.sets){ if (setDone(s)) continue;
+      const mine = s === nx, w = e.weighted ? (mine ? Math.max(0, +dr.w || 0) : e.lift ? s.weight : +dr.w || 0) : 0, r = mine ? Math.max(1, Math.round(+dr.r || s.reps)) : s.reps;
+      q.push({key:s.key, ex:e.name, n:e.sets.indexOf(s) + 1, of:e.sets.length, w, r, rest:restSecs(e, s),
+        load:e.weighted ? `${fmt(w)} ${S.unit} × ${r}${s.amrap ? '+' : ''}` : `${r}${s.amrap ? '+' : ''}${unitShort(e.unit) || (r === 1 ? ' rep' : ' reps')}`}); } }
+  return q;
+}
+function liveSoon(){ if (!wk || !taNx()) return; clearTimeout(liveT); liveT = setTimeout(liveSync, 400); }
+function liveSync(){
+  const nx = taNx(); if (!nx || !wk) return;
+  try { const plan = wkPlan(), p = plan.p, total = plan.ex.reduce((a, x) => a + x.sets.length, 0), n = sessionSets(), r = rankFor(S.xp);
+    const o = {title:plan.day.name, rank:r.k, color:rankHex(r.k), queue:liveQueue(plan), done:n, total, xp:xpFor(n, p, total), xpPerSet:Math.round(10 * XP_MULT[p.rank]),
+      restEnd:rest ? rest.end : 0, restTotal:rest ? rest.total : 0};
+    const k = JSON.stringify(o); if (k === liveLast) return; liveLast = k; liveOn = true;
+    nx.live(o).catch(() => {}); } catch (e) {}
+}
+function liveEnd(){ clearTimeout(liveT); liveLast = ''; if (!liveOn) return; liveOn = false; const nx = taNx(); if (nx) nx.liveEnd().catch(() => {}); }
+// Sets logged with the lock screen's Log set button: count them here, then pick the rest timer back up
+async function liveTake(){
+  const nx = taNx(); if (!nx || !KEY) return;
+  let got = []; try { got = ((await nx.takeLogged()) || {}).sets || []; } catch (e) { return; }
+  if (!got.length) return;
+  const plan = wkPlan(), byKey = {}; for (const e of plan.ex) for (const s of e.sets) byKey[s.key] = {e, s};
+  let n = 0, lastAt = 0, lastRest = 0;
+  for (const g of got){ const m = byKey[g.key]; if (!m || setDone(m.s)) continue;
+    S.done[g.key] = true; S.setLog[g.key] = {w:+g.w || 0, r:Math.max(1, +g.r || m.s.reps)}; if (m.s.amrap) S.amrap[g.key] = S.setLog[g.key].r;
+    if (m.e.pick && g.w && !deloadOn()) S.lastPick[m.e.name] = +g.w;
+    n++; if (g.at >= lastAt){ lastAt = g.at; lastRest = restSecs(m.e, m.s); } }
+  if (!n) return;
+  save();
+  if (wk){ const cur = plan.ex[wk.active]; if (cur && exDone(cur)){ const nx2 = plan.ex.find(x => !exDone(x)); if (nx2){ wk.active = nx2.ei; wk.tool = null; } }
+    const end = lastAt + lastRest * 1000;
+    if (lastRest && end > Date.now() && plan.ex.some(x => !exDone(x)) && S.prefs.restAuto){ stopRest(); rest = {end, total:lastRest, q:quoteAt(quotePos + 1 + restQ++ * 7)}; restT = setInterval(tickRest, 250); }
+    renderWorkout(); } else render();
+  toast(`${n} set${n === 1 ? '' : 's'} logged from your lock screen.`);
+}
+// A widget opened the app: go where it points (Today, the workout, the calendar)
+function widgetOpen(to){
+  if (!['workout', 'calendar', 'home'].includes(to)) return;
+  if (tsx) closeTitle('train');
+  if (!profileChosen) return;   // choosing whose training this is comes first
+  if (to === 'workout'){ if (wk) return; if (tab !== 'today'){ tab = 'today'; render(true); } setTimeout(() => document.querySelector('[data-act="startWk"]')?.click(), 350); return; }
+  const want = to === 'calendar' ? 'calendar' : 'today'; if (tab !== want && !wk){ tab = want; render(true); }
+}
+function widgetInit(){
+  const nx = taNx(); if (!nx) return;
+  try { nx.addListener('logged', () => liveTake()); nx.addListener('open', e => widgetOpen(e && e.to)); } catch (e) {}
+  nx.takeOpen().then(r => r && r.to && setTimeout(() => widgetOpen(r.to), 600)).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) widgetSync(); else { liveTake(); widgetSoon(); } });
+  liveTake(); widgetSoon();
+}
 // Vibration, unless it is turned off in Settings. iPhones ignore the web's navigator.vibrate, so the App Store app
 // plays Apple's haptics instead (Capacitor Haptics plugin). p is a length in ms, an on/off pattern [on, off, on ...],
 // or a named feel: 'tap' (light), 'success' (quests, check-ins), 'warn' (rest over), 'error' (blocked action).
@@ -9620,7 +10108,7 @@ document.addEventListener('click', e => {
   else if (a === 'startWk'){ const p = prog(), boss = bossDay(p, S.pos.w, S.pos.d), go = () => boss && window.TA_BOSSES ? openArcBoss() : openWorkout();
     // a scene when an arc begins, and before its boss
     const begin = () => { if (boss) storyGate('boss', go); else if (!deloadOn() && !S.pos.w && !S.pos.d && !sessionSets()) storyGate('start', go); else go(); };
-    if (!dupGate(begin)) begin(); }
+    if (!dupGate(() => episodeGate(begin))) episodeGate(begin); }
   else if (a === 'dupGo'){ dupOk = todayIso(); document.getElementById('rvDlg').close(); const then = dupThen; dupThen = null; if (then) then(); }
   else if (a === 'storyNext'){ if (!story) return; if (story.i < story.lines.length - 1){ story.i++; storyShow(); } else storyEnd(); }
   else if (a === 'storySkip') storyEnd();
@@ -9681,6 +10169,8 @@ document.addEventListener('click', e => {
   else if (a === 'mealSwap'){ const pk = {...mealPick()}; pk[t.dataset.v] = (pk[t.dataset.v] || 0) + 1; S.mealPick = pk; save(); render(); }
   else if (a === 'statLift'){ statLift = t.dataset.v; render(); }
   else if (a === 'histMore'){ histShow += 12; render(); }
+  else if (a === 'lorePlay') lorePlay(+t.dataset.v);
+  else if (a === 'castOpen') castOpen(t.dataset.v);
   else if (a === 'progTab'){ progTab = t.dataset.v; render(); const tb = document.querySelector('.prog-tabs'); if (tb && tb.getBoundingClientRect().top < 0) tb.scrollIntoView({block:'start'}); }
   else if (a === 'coachYes' || a === 'coachNo'){ const N = S.coachNotes || [], n = N[+t.dataset.i]; if (!n) return; N.splice(+t.dataset.i, 1);
     if (a === 'coachYes'){ S.tmAdd[n.lift] = (S.tmAdd[n.lift] || 0) + n.d; toast(`${LIFTS[n.lift]} working weights ${n.d > 0 ? '+' : '−'}${fmt(Math.abs(n.d))} ${S.unit}.`); } save(); render(); }
@@ -10627,6 +11117,7 @@ const bootDraw = () => { if (!bootDrawn){ bootDrawn = true; render(); } };
 setTimeout(bootDraw, 900);
 startQuotes();
 setTimeout(nutCheckin, 3200);   // Premium: the weekly nutrition check-in, once the app has settled
+setTimeout(widgetInit, 1500);   // App Store app: widgets, lock screen sets and widget links
 // Setup for a brand-new player starts once they make their profile (after the title screen)
 openTitle();   // the main menu greets everyone on launch; new players go from it into the welcome
 // The splash stays until the character art is ready (at least half a second, at most three), then fades out

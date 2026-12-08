@@ -3182,7 +3182,17 @@ function storyLines(kind, p){
     [rv, R.win[0]]];
 }
 let story = null;   // {lines, i, done}
+// Every line gets a scene: chapters set their own; other talk (arcs, bosses, wins, pets) shows where the speaker lives.
+// The gym gets nicer and the shrine brighter as you rank up. Narration keeps the scene before it.
+const SPEAKER_SCENE = {'Master Kaito':'waterfall', 'Sensei Rin':'lake', 'Old Master Goro':'bamboo', 'Grandmaster Hoshi':'mountain', 'Coach Tetsu':'forest',
+  'Champion Ryo':'meet', 'Rival Daichi':'run', 'Rival Akane':'run', 'Rival Itsuki':'rooftop', 'Rival Yuki':'rooftop', 'Captain Mira':'beach',
+  'Granny Sato, gym owner':'kitchen', 'Healer Aya':'clinic', 'Ironsmith Brann':'forge', 'Rookie Kenji':'river', 'Sage of the Mountain':'snow',
+  'The Wandering Monk':'stairs', 'Your Future Self':'cliff'};
+function sceneFor(who, prev){ const r = Math.max(0, Math.min(8, rankIdx()));
+  if (who === 'Spirit of the Dojo') return `shrine:${r + 1}`;
+  return SPEAKER_SCENE[who] || prev || `gym:${Math.round(r / 8 * 100) / 100}`; }
 function playStory(lines, done){
+  let prev = null; lines = lines.map(l => { const c = l[2] || sceneFor(l[0], prev); prev = c; return [l[0], l[1], c]; });
   const dlg = document.getElementById('story'); story = {lines, i:0, done};
   dlg.showModal(); storyShow();
 }

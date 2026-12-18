@@ -822,7 +822,7 @@ img.race-face{object-fit:cover;image-rendering:pixelated;border:2px solid var(--
 .story-skip{flex:none;min-height:40px;padding:0 14px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(0,0,0,.3);color:#e9e4f7;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .story-skip:hover{border-color:var(--sc)}
 .story-card .story-dots{flex-wrap:wrap;justify-content:center;min-width:0}
-.story-scene{position:relative;display:block;width:calc(100% + 36px);margin:-18px -18px 0;aspect-ratio:160/72;height:auto;image-rendering:pixelated;border-bottom:2px solid var(--sc);background:#0e0b18}
+.story-scene{position:relative;display:block;width:calc(100% + 36px);max-width:none;margin:-18px -18px 0;aspect-ratio:160/72;height:auto;image-rendering:pixelated;border-bottom:2px solid var(--sc);background:#0e0b18}
 .story-scene.new{animation:sceneIn .45s ease-out}
 @keyframes sceneIn{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.story-scene.new{animation:none}}

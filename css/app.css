@@ -141,7 +141,7 @@ canvas.stage-cv{position:absolute!important;inset:0!important;width:100%!importa
 .stage-meta{color:var(--muted);font-size:15px}
 .stage-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
 .stage-nav .btn{flex:none;white-space:nowrap}
-.pips{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;min-width:0}
+.pips{display:grid;grid-template-columns:repeat(var(--pc,12),minmax(3px,14px));gap:4px;justify-content:center;align-content:center;min-width:0}   /* rows hold whole weeks, so they never break unevenly */
 .pip{width:14px;height:4px;border-radius:2px;background:var(--line)}
 .pip.on{background:var(--power)}.pip.cur{background:var(--aura)}
 
@@ -1682,6 +1682,17 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .lede,.arc p,.path-intro p,.fine,.stage-meta,.ru-in p{text-wrap:pretty}
 .sec,.ru-title,.rc-title,.dd-name,.ex-name,.arc h3{text-wrap:balance}
 .view-enter>*{animation:rise .28s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 40ms)}
+/* iPad and other wide screens: a wider app, with each tab in two columns (see wideSplit) */
+@media (min-width:768px){
+  .app{max-width:1120px}
+  .tabs-in{max-width:760px}
+  #view.wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px;row-gap:16px;align-items:start}
+  #view.wide>.wide-head{grid-column:1/-1;display:flex;flex-direction:column;gap:16px;min-width:0}
+  #view.wide>.wide-head:empty{display:none}
+  #view.wide>.wide-col{display:flex;flex-direction:column;gap:16px;min-width:0}  #view.solo>*{width:100%;max-width:720px;align-self:center}
+  #view.wide>.wide-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;min-width:0}
+  .view-enter>.wide-head>*,.view-enter>.wide-col>*,.view-enter>.wide-grid>*{animation:rise .28s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 40ms)}
+}
 .overlay:not([hidden]){animation:fade .2s ease-out}
 .overlay.sheet:not([hidden]) .sheet-in{animation:rise .3s cubic-bezier(.2,.8,.2,1)}
 body:has(.overlay:not([hidden])){overflow:hidden}
@@ -3189,7 +3200,7 @@ body:has(.wk:not([hidden])){overflow:hidden}
 @media (prefers-reduced-motion: reduce){.shop-pet{animation:none}}
 .pay-big{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-weight:800;font-size:18px}
 .gate{position:fixed;inset:0;z-index:72;display:flex;flex-direction:column;background:#0b0a10}
-.gate-bar{display:flex;align-items:center;gap:12px;min-height:44px;padding:calc(4px + env(safe-area-inset-top,0px)) 12px 4px;border-bottom:2px solid var(--ge,#444);background:#120f18}
+.gate-bar{display:flex;align-items:center;gap:12px;min-height:44px;padding:calc(4px + env(safe-area-inset-top,0px)) max(12px, var(--gate-side,0px)) 4px;border-bottom:2px solid var(--ge,#444);background:#120f18}
 .gate-back{min-height:40px;padding:0 6px;border:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .gate-tag{font-family:var(--label);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--ge,#ccc)}
 .gate-arena{flex:1;min-height:0}

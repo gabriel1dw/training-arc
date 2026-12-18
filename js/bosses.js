@@ -204,6 +204,7 @@
       const h = Math.max(240, Math.min(w * H / W, vis - 52));
       wrap.style.height = h + 'px';
       const s = Math.min(w / W, h / H) || 1; stage.style.transform = `scale(${s})`;
+      wrap.closest(".gate")?.style.setProperty("--gate-side", Math.max(0, (w - W * s) / 2) + "px");   // iPad: the top bar lines up with the arena
     }
     const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; ro ? ro.observe(scroller) : null; addEventListener('resize', fit); fit();
 

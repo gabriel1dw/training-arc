@@ -4087,7 +4087,7 @@ function viewToday(){
       : `<button class="btn btn-power wk-start" data-act="startWk">${n ? 'Continue workout' : 'Start workout'}</button>`}
     ${deloadOn() ? '' : `<div class="stage-nav">
       <button class="btn btn-ghost btn-sm" data-act="move" data-dir="-1" aria-label="Previous workout">‹ Prev</button>
-      <div class="pips" aria-hidden="true">${pips}</div>
+      <div class="pips" aria-hidden="true" style="--pc:${perWeek * Math.ceil(p.weeks.length / (total > 8 ? 2 : 1))}">${pips}</div>
       <button class="btn btn-ghost btn-sm" data-act="move" data-dir="1" aria-label="Next workout">Next ›</button>
     </div>`}
   </section>`;
@@ -9787,6 +9787,33 @@ document.addEventListener('input', e => {
 document.getElementById('wkDone').addEventListener('cancel', e => e.preventDefault());   // only Continue closes it
 
 let tab = 'today';
+// iPad and other wide screens: the tab's sections go into two columns (phones keep one).
+// Clicks are delegated through data-act, so moving the rendered sections into wrappers is safe.
+const WIDE_MQ = window.matchMedia('(min-width:768px)');
+WIDE_MQ.addEventListener?.('change', () => { try { render(); } catch(e){} });   // rotating an iPad across the line re-lays the tab
+function wideSplit(v){
+  v.classList.remove('wide', 'solo');
+  if (!WIDE_MQ.matches) return;
+  const kids = [...v.children], at = (sel, from = 0) => kids.findIndex((c, i) => i >= from && c.matches(sel));
+  if (tab === 'rivals' || at('.hist-month') >= 0){ v.classList.add('solo'); return; }   // lists that read top to bottom: one comfy column
+  let head = 0, aEnd = -1, grid = false;
+  if (tab === 'today'){ head = kids[0]?.matches('.today-head') ? 1 : 0; const st = at('.stage'); aEnd = st < 0 ? -1 : at('h2.today-sec', st); }
+  else if (tab === 'calendar'){ head = 1; const c = at('section.cal'); aEnd = c < 0 ? -1 : c + 1; }
+  else if (tab === 'maxes'){ head = 1; const m = at('.max-grid'); aEnd = m < 0 ? -1 : m + 1; }
+  else if (tab === 'progress'){   // pages differ: cut where the two sides come out closest in height
+    const p = at('.prog-tabs'); head = p < 0 ? 1 : p + 1;
+    const hs = kids.map(c => c.offsetHeight + 16), total = hs.slice(head).reduce((a, b) => a + b, 0);
+    let run = 0, best = Infinity;
+    for (let i = head; i < kids.length - 1; i++){ run += hs[i]; const d = Math.abs(total - 2 * run); if (d < best){ best = d; aEnd = i + 1; } }
+  }
+  else if (tab === 'arcs'){ head = at('article.arc'); grid = head > 0; }
+  const mk = cls => { const d = document.createElement('div'); d.className = cls; return d; };
+  if (grid){ const h = mk('wide-head'), g = mk('wide-grid'); h.append(...kids.slice(0, head)); g.append(...kids.slice(head)); v.append(h, g); v.classList.add('wide'); return; }
+  if (aEnd <= head || aEnd >= kids.length) return;   // nothing to put on one side: stay single column
+  const h = mk('wide-head'), a = mk('wide-col'), b = mk('wide-col');
+  h.append(...kids.slice(0, head)); a.append(...kids.slice(head, aEnd)); b.append(...kids.slice(aEnd));
+  v.append(...(head ? [h] : []), a, b); v.classList.add('wide');
+}
 function render(animate){
   renderHeader();
   if (S.storyNext || S.petEvolve || S.petUp || S.petReact) setTimeout(storyAfter, 500);
@@ -9799,6 +9826,7 @@ function render(animate){
   if (tab === 'today' && !S.tourAsked) setTimeout(tourOffer, 1800);   // and players from before the tour existed, once
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   if (animate) [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 6)));
+  wideSplit(v);
   if (tab === 'maxes') updateEstimate();
   paintHeroes(); evFxStart();
   if (settingsOpen()) renderSettings();

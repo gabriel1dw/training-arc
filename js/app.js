@@ -1826,16 +1826,20 @@ const REWARDS = [
   [55,'hair','#e0242f','Crimson Fire'], [60,'cloth','#6b2fd6','Royal Violet'], [65,'stage','Blossom'], [70,'title','Plate Breaker'], [75,'cloth','#a4e22b','Toxic Lime'],
   [80,'title','Relentless'], [85,'hair','#1fa3c9','Ocean'], [90,'stage','Volcano'], [95,'title','Iron Will'], [100,'title','Centurion'],
   [105,'cloth','#d4a017','Gold Leaf'], [110,'title','Unbreakable'], [110,'stage','Sunset Beach'], [115,'hair','#39ff88','Neon Green'], [120,'cloth','#bfe8ff','Arctic'], [125,'title','Vanguard'],
-  [130,'stage','Storm'], [135,'title','Titan'], [140,'aura','#ff9ad5','Sakura'], [145,'cloth','#141018','Obsidian'], [150,'title','Living Legend'],
-  [155,'hair','#cfd8ff','Starlight'], [160,'stage','Cosmos'], [165,'title','Mythbreaker'], [170,'aura','#7b3fd0','Void'], [175,'cloth','#17c3b2','Prism Teal'],
-  [180,'title','Demigod'], [180,'stage','Crystal Cave'], [185,'hair','#ffb703','Molten Gold'], [190,'aura','#7df9ff','Plasma'], [195,'title','Sky Splitter'], [200,'stage','Throne'],
+  [130,'stage','Storm'], [135,'title','Titan'], [140,'aura','#ff9ad5','Sakura'], [145,'cloth','#141018','Obsidian'], [150,'title','Living Legend'], [151,'gear',['rk_s_outfit', 'rk_s_cape'],"Legend's Regalia"],
+  [155,'hair','#cfd8ff','Starlight'], [160,'stage','Cosmos'], [165,'title','Mythbreaker'], [170,'aura','#7b3fd0','Void'], [175,'cloth','#17c3b2','Prism Teal'], [176,'gear',['rk_ss_outfit', 'rk_ss_cape'],'Mythic Frostguard'],
+  [180,'title','Demigod'], [180,'stage','Crystal Cave'], [185,'hair','#ffb703','Molten Gold'], [190,'aura','#7df9ff','Plasma'], [195,'title','Sky Splitter'], [200,'stage','Throne'], [201,'gear',['rk_sss_outfit', 'rk_sss_cape'],'Ascended Starcloak'],
   [205,'title','Ascendant'], [210,'cloth','#ff7b00','Sunfire'], [215,'aura','#fff3a8','Solar'], [220,'title','Limitless'], [225,'hair','#2f6bff','Celestial Blue'],
   [230,'title','World Breaker'], [230,'stage','Sky Temple'], [235,'aura','#c2185b','Eclipse'], [240,'cloth','#3a2c10','Black Gold'], [245,'title','Final Form'], [250,'title','Peak of the Arc']
-].map(([lv, kind, a, b]) => kind === 'title' || kind === 'stage' ? {lv, kind, name:a} : {lv, kind, color:a, name:b});
-const REWARD_KIND = {title:'Title', stage:'Stage', cloth:'Outfit color', hair:'Hair color', aura:'Aura color'};
+].map(([lv, kind, a, b]) => kind === 'title' || kind === 'stage' ? {lv, kind, name:a} : kind === 'gear' ? {lv, kind, items:a, name:b} : {lv, kind, color:a, name:b});
+const REWARD_KIND = {title:'Title', stage:'Stage', cloth:'Outfit color', hair:'Hair color', aura:'Aura color', gear:'Outfit and cape'};
 const rewardLabel = r => r.kind === 'title' ? `Title: "${r.name}"` : `${r.name} ${REWARD_KIND[r.kind].toLowerCase()}`;
 const curLevel = () => levelFor(S.xp);
 const rewardOpen = r => curLevel() >= r.lv;
+// the S, SS and SSS sets are real items, so they go into your closet when you reach the level (and when the app opens,
+// for anyone who was already past it). Returns the items that are new.
+function rankGear(){ if (!window.TA_SHOP || !TA_SHOP.grant) return []; return REWARDS.filter(r => r.kind === 'gear' && rewardOpen(r)).flatMap(r => r.items).filter(id => shopItem(id) && TA_SHOP.grant(id)).map(shopItem); }
+function rankGearHello(){ const got = rankGear().filter(i => i.type === 'outfit'); if (got.length) setTimeout(() => toast(`Rank reward: ${got.map(i => i.name).join(', ')} added to your items, cape included.`), 1600); }
 const nextReward = () => REWARDS.find(r => r.lv > curLevel());
 const rewardsBetween = (a, b) => REWARDS.filter(r => r.lv > levelFor(a) && r.lv <= levelFor(b));
 const stageLv = name => (REWARDS.find(r => r.kind === 'stage' && r.name === name) || {lv:0}).lv;
@@ -2331,6 +2335,14 @@ const PET_VOICE = {
   pet_sun_crab:['clicks its claws and glows warm.', 'is pinching at lazy reps that never happened.', 'is buried in warm sand, asleep.', 'shines like a little sun.', 'scuttles a happy circle in the sunlight.'],
   pet_harvest_bear:['hugs its acorn and grins.', 'is stocking up snacks. Time to burn some.', 'is curled up in the leaves, napping.', 'shares its acorn with you.', 'does a heavy, happy bear stomp.'],
   pet_count_bat:['swirls its cape. "Excellent form."', 'says "I vant to spot you." It is waiting.', 'is hanging upside down in its cape, asleep.', 'bows. "Magnificent."', 'raises its cape. "The night is ours."'],
+  pet_capybara:['sits perfectly still, balancing its orange.', 'is not worried. But it did put its orange down and look at the door.', 'is asleep in a patch of sun.', 'nods slowly. The orange does not move.', 'was never worried about that boss.'],
+  pet_hedgehog:['waddles in a happy little circle.', 'has rolled into a ball and keeps bumping into your gym bag.', 'is a small snoring ball of spikes.', 'puffs up every single spike.', 'rolls through the ring like a bowling ball.'],
+  pet_raccoon:['is polishing its coin.', 'is going through your gym bag. Again.', 'is asleep in a cardboard box.', 'tries to put the PR in its pocket.', 'is already carrying off the loot.'],
+  pet_red_panda:['stands up on its back legs to look taller.', 'is hanging off the pull-up bar, waiting for you.', 'is wrapped up in its own tail, asleep.', 'throws both paws in the air.', 'does a pull-up in your honor.'],
+  pet_axolotl:['wiggles its gills and smiles.', 'is floating upside down, bored.', 'is resting. It is very good at recovery.', 'smiles even wider than usual.', 'grew back any confidence it lost in round one.'],
+  ev_pet_polar_cub:['claps its mittens together.', 'has its ear warmers on and is waiting by the door.', 'is asleep in a snow pile.', 'slides across the floor on its belly.', 'throws a snowball in the air to celebrate.'],
+  ev_pet_snowling:['straightens its hat.', 'is worried it will melt if it stands still much longer.', 'is sleeping next to the freezer.', 'spins its little stick arms.', 'lost its nose in the celebration and is looking for it.'],
+  ev_pet_ticktock:['chimes a cheerful little tune.', 'is tapping its clock face. It is time.', 'is ticking very quietly, asleep.', 'rings at the top of its voice.', 'strikes midnight and throws confetti.'],
   pet_bulk_bear:['shakes its protein shaker.', 'finished its snack and wants to train.', 'is asleep after a big meal.', 'chugs its shake in celebration.', 'flexes its fluffy arms.'],
   dr_couch_potato:['turned off the TV. Proud of itself.', 'is reaching for the remote again...', 'fell asleep on the couch. Classic.', 'drops the remote and cheers.', 'got up off the couch to celebrate.'],
   dr_rust_slime:['wobbles with a squeaky creak.', 'is getting rustier. It needs movement.', 'is a quiet, rusty puddle.', 'shakes off a few flakes of rust.', 'clangs like an old dumbbell.'],
@@ -3771,7 +3783,37 @@ function evGoals(e){
 }
 function evState(e){ const all = S.events = S.events || {};
   if (!all[e.key]) all[e.key] = {goals:evGoals(e), got:[0, 0, 0, 0], prize:0};
+  if (e.boss && !all[e.key].boss) all[e.key].boss = {hp:evBossHp(e, all[e.key].goals[1]), won:0};
   return all[e.key]; }
+// The event's boss: everyone's, not only Premium's. Every set logged during the event hits it (up to 40 a day), and
+// beating it wins its pet. Its health is the set quest plus a bit more; if you first meet it partway through the event,
+// it has at least a fair share for the days left, so it's never already beaten and never out of reach.
+const EV_BOSS_DAY = 40, EV_BOSS_GLORY = 50;
+const evBossDmg = e => { const by = {}; for (const l of evLogs(e)) by[l.iso] = (by[l.iso] || 0) + (l.sets || 0); return Object.values(by).reduce((a, n) => a + Math.min(EV_BOSS_DAY, n), 0); };
+function evBossHp(e, sets){ const t = todayIso(), share = t <= e.from ? 1 : (dayNum(e.to) - dayNum(t) + 1) / evDays(e);
+  return Math.ceil(Math.max(share === 1 ? sets * 1.15 : sets, evBossDmg(e) + Math.max(8, sets * share * .7)) / 5) * 5; }
+const EV_BOSS_SAY = {
+  big_flurry:{full:['"Snow days are my leg days."', '"You\'re still here? Most heroes hibernate."', '"I lift icebergs. What\'s your excuse?"'], half:['"Is it warm in here, or is that you?"', '"Hey! I needed that arm."'], low:['"I\'m... dripping. That\'s sweat. It\'s sweat!"', '"Please. Not the carrot."'], down:['"Fine. You win. Look after the little one for me."']},
+  father_timeout:{full:['"Tick tock. They all quit by the twelfth."', '"Next Monday, you said. I have heard that one before."', '"I have all the time in the world. Do you?"'], half:['"That\'s... not on my schedule."', '"You were supposed to skip today."'], low:['"My springs! Who trains this much in January?"', '"Five more minutes. Please."'], down:['"Well. I suppose it really is your year."']}};
+let evSayAt = 0;
+function evBossHTML(e, st){ const b = e.boss && window.TA_RAID && TA_RAID.info && TA_RAID.info(e.boss), pet = shopItem(e.bossPet); if (!b || !pet || !st.boss) return '';
+  const dmg = Math.min(st.boss.hp, evBossDmg(e)), hp = st.boss.hp - dmg, pct = Math.round(hp / st.boss.hp * 100), down = !hp, V = EV_BOSS_SAY[b.id], L = V ? V[down ? 'down' : pct > 60 ? 'full' : pct > 25 ? 'half' : 'low'] : [b.taunt], name = b.name.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  return `<div class="evb" style="--bc:${b.theme.accent};--bh:${b.theme.hp}">
+    <div class="pb-main" data-act="evPoke" role="button" tabindex="0" aria-label="${esc(name)}: tap to hear it talk"><canvas class="ev-boss${down ? ' down' : ''}" width="160" height="160" data-boss="${b.id}" aria-hidden="true"></canvas>
+      <div class="pb-info"><span class="eyebrow">Event boss</span><b class="pb-name">${esc(name)}</b><span class="pb-taunt">${esc(L[evSayAt % L.length])}</span>
+        <div class="pb-hp" role="img" aria-label="${pct}% health left"><i style="width:${pct}%"></i></div><span class="fine num">${down ? 'Defeated!' : `${hp} / ${st.boss.hp} HP`}</span></div></div>
+    <div class="evb-win"><img src="${pet.icon}" alt=""><span class="fine">${st.boss.won ? `<b>${esc(pet.name)}</b> is yours. Find it with your pets in the character editor.` : down ? `You did it! <b>${esc(pet.name)}</b> wants to come with you.` : `Every set you log hits it. Beat it to win the <b>${esc(pet.name)}</b> pet, +${EV_BOSS_GLORY} Glory and bonus XP.`}</span></div>
+    ${down && !st.boss.won ? '<button type="button" class="btn btn-power" data-act="evBossWin">Claim your reward</button>' : ''}</div>`; }
+function evBossWin(){ const e = eventNow(); if (!e) return; const st = evState(e), b = e.boss && TA_RAID.info(e.boss), pet = shopItem(e.bossPet); if (!b || !pet || st.boss.won || evBossDmg(e) < st.boss.hp) return;
+  st.boss.won = 1; const old = S.xp, xp = Math.round(200 * XP_MULT[prog().rank]); S.xp += xp; TA_SHOP.grant(pet.id); TA_SHOP.addGems(EV_BOSS_GLORY);
+  save(); render(); sfx('quest'); buzz('success'); remindPlan();
+  pbChestFx([{id:b.id, grand:true, title:`${b.name} defeated!`, rewards:[{img:pet.icon, name:pet.name, r:pet.r, note:'New pet'}, {big:`+${EV_BOSS_GLORY}`, name:'Glory'}, {big:`+${fmt(xp)}`, name:'XP'}]}], () => rankCheck(old)); }
+// its own drawing loop, so it can share the page with the Premium raid boss
+let evBossRaf = 0;
+function paintEvBoss(){ cancelAnimationFrame(evBossRaf); const cv = document.querySelector('canvas.ev-boss'), b = cv && window.TA_RAID && TA_RAID.get(cv.dataset.boss); if (!b) return;
+  if (cv.width !== b.fw){ cv.width = b.fw; cv.height = b.fh; } const x = cv.getContext('2d'), img = PB_SHEETS[b.id] || (PB_SHEETS[b.id] = Object.assign(new Image(), {src:b.sheet})), still = reduceMotion || cv.classList.contains('down');
+  const tick = now => { if (!cv.isConnected) return; const ok = img.complete && img.naturalWidth; if (ok){ const f = still ? 0 : Math.floor(now / (1000 / b.fps)) % b.frames; x.clearRect(0, 0, b.fw, b.fh); x.drawImage(img, f * b.fw, 0, b.fw, b.fh, 0, 0, b.fw, b.fh); }
+    if (!still || !ok) evBossRaf = requestAnimationFrame(tick); }; tick(performance.now()); }
 function evQuests(e){
   const st = evState(e), L = evLogs(e), g = st.goals, days = new Set(L.map(l => l.iso));
   // with no lifting history to size a volume goal, count sets instead
@@ -3788,7 +3830,7 @@ const evItems = e => (e.items || []).map(id => window.TA_SHOP && TA_SHOP.item(id
 // the event items get their recolored art a moment after launch: redraw the event card once it's ready
 // (the hero's shirt is drawn from the outfit icon, so a hero already drawn in event gear is redrawn with the emblem)
 if (window.TA_EVENTS_READY) TA_EVENTS_READY.then(() => {
-  for (const ev of evList()) for (const id of ev.items || []) delete ICONPX[id];
+  for (const ev of evList()) for (const id of [...(ev.items || []), ...(ev.shop || []), ...(window.TA_PACK12 || [])]) delete ICONPX[id];
   RENDERS.clear(); if (document.querySelector('.evc, canvas.banner-img')) render(); });
 function evClaim(i){ const e = eventNow(); if (!e) return; const st = evState(e), q = evQuests(e)[i];
   if (!q || !q.done || st.got[i]) return; st.got[i] = 1;
@@ -3811,9 +3853,11 @@ function eventHTML(){
   return `<section class="panel evc" style="--e1:${e.c1};--e2:${e.c2}" aria-label="${esc(e.name)} event">
     <div class="row-between"><span class="eyebrow">Limited event</span><span class="fine">${left ? `${left} day${left === 1 ? '' : 's'} left` : 'Last day!'}</span></div>
     <h3 class="evc-h"><span aria-hidden="true">${e.icon}</span> ${esc(e.name)}</h3><p class="fine">${esc(e.say)}</p>
+    ${evBossHTML(e, st)}
     <div class="evc-qs">${qs.map((q, i) => `<div class="quest${q.got ? ' done' : ''}"><span class="q-check" aria-hidden="true">${q.got ? CHECK : ''}</span>
       <div class="q-body"><span class="q-text">${esc(q.text)}</span><div class="q-bar" role="img" aria-label="${fmt(q.val)} of ${fmt(q.goal)}"><i style="width:${Math.min(100, q.val / Math.max(1, q.goal) * 100)}%"></i></div>
         <div class="row-between"><span class="q-prog num">${fmt(Math.min(q.val, q.goal))} / ${fmt(q.goal)}</span>${q.got ? '<span class="q-got">Claimed</span>' : q.done ? `<button type="button" class="btn btn-power btn-sm" data-act="evClaim" data-v="${i}">Claim</button>` : `<span class="q-rw num">+${EV_QUEST.grind} Grind · +${EV_QUEST.glory} Glory</span>`}</div></div></div>`).join('')}</div>
+    ${e.shop ? `<button type="button" class="btn btn-ghost" data-act="evShop">See the ${esc(e.name)} gear in the Shop</button>` : ''}
     <div class="evc-prize"><span class="eyebrow">${st.prize ? 'Event complete' : 'Finish all four for'}</span>
       <div class="ev-prizes">${its.map(it => `<span class="ev-pz${st.prize ? ' own' : ''}"><img src="${it.icon}" alt=""><b>${esc(it.name)}</b></span>`).join('')}</div>
       ${st.prize ? '<p class="fine">Yours for good. Wear them in the character editor.</p>' : all ? '<button type="button" class="btn btn-power" data-act="evPrize">Claim event rewards</button>' : '<p class="fine">Exclusive to this event: they can\'t be bought, and they won\'t come back until next year.</p>'}</div>
@@ -7115,7 +7159,7 @@ function useProfile(id, fresh){
   stopRest(); if (wk) closeWorkout();
   S = fresh ? normalize(Object.assign(clone(DEFAULT), {onboarded:false})) : normalize(load());
   if (window.TA_SHOP) TA_SHOP.bind();
-  if (isPremium()) premiumGrant();   // founders: Premium (and its items) on every profile
+  rankGearHello(); if (isPremium()) premiumGrant();   // founders: Premium (and its items) on every profile
   tab = 'today'; arcPath = null; medalSel = null; restartArmed = null; resetArmed = false; restorePending = null; undoAvail = false; backupCodeOpen = false;
   ob = null; document.getElementById('welcome').hidden = true;
   checkItems(); checkAch(); save(); profileChosen = true; closeProfiles();
@@ -7350,7 +7394,7 @@ function tcardHTML(r, n, lv){
 }
 function rewardsHTML(){
   const nx = nextReward(), got = REWARDS.filter(rewardOpen).length;
-  const sw = r => r.color ? `<span class="rw-sw" style="--c:${r.color}"></span>` : '';
+  const sw = r => r.color ? `<span class="rw-sw" style="--c:${r.color}"></span>` : r.items && shopItem(r.items[0]) ? `<img class="rw-im" src="${shopItem(r.items[0]).icon}" alt="">` : '';
   const card = r => `<div class="rw${rewardOpen(r) ? ' got' : ''}"><b>Lv ${r.lv} · ${REWARD_KIND[r.kind]}</b><span>${sw(r)}${r.kind === 'title' ? `"${r.name}"` : r.name}</span></div>`;
   const soon = REWARDS.filter(r => r.lv > curLevel()).slice(1, 7);
   return `<section class="panel"><div class="row-between"><h3>Rewards</h3><span class="fine num">${got} of ${REWARDS.length} unlocked</span></div>
@@ -8163,7 +8207,7 @@ function pbChestFx(queue, done){ if (!queue.length || !window.TA_RAID || !TA_RAI
   const clear = () => { timers.forEach(clearTimeout); timers = []; };
   const finish = () => { clear(); cancelAnimationFrame(pbFxRaf); if (d.open) d.close(); const f = done; done = null; f && f(); };
   d.oncancel = e => { e.preventDefault(); finish(); };
-  const show = () => { clear(); const q = queue[qi], art = TA_RAID.list.find(x => x.id === q.id), acc = art ? art.theme.accent : RC[q.id.slice(-1)] || '#ffd23f'; cancelAnimationFrame(pbFxRaf);
+  const show = () => { clear(); const q = queue[qi], art = TA_RAID.info(q.id), acc = art ? art.theme.accent : RC[q.id.slice(-1)] || '#ffd23f'; cancelAnimationFrame(pbFxRaf);
     let rewards = q.onOpen ? null : q.rewards, tint = q.tint || null;
     d.innerHTML = `<div class="pbfx-in${q.grand ? ' grand' : ''}" style="--bc:${acc};--be:${acc}"><p class="pbfx-t"><b>${esc(q.title)}</b>${queue.length > 1 ? `<small>${qi + 1} of ${queue.length}</small>` : ''}${q.sub ? `<small>${q.sub}</small>` : ''}</p>
       <div class="pbfx-art"><canvas class="pbfx-cv" width="320" height="320" role="button" tabindex="0" aria-label="Open it"></canvas><b class="pbfx-word" aria-hidden="true"></b></div>
@@ -9887,7 +9931,7 @@ function rankCheck(oldXp){
   if (a.k !== b.k && RANKS.indexOf(b) > RANKS.indexOf(a)) feedPost('rank', {k:b.k, t:b.t});   // friends see your rank-ups
   if (a.k !== b.k){
     const showRank = r => { document.getElementById('ruLetter').textContent = r.k; document.getElementById('ruTitle').textContent = r.t; };
-    document.getElementById('ruGear').textContent = 'Your character evolved. New look unlocked.';
+    const gear = rankGear(); document.getElementById('ruGear').innerHTML = 'Your character evolved. New look unlocked.' + (gear.length ? `<span class="ru-set">${gear.map(i => `<span><img src="${i.icon}" alt=""><b>${esc(i.name)}</b></span>`).join('')}</span>` : '');
     paintHeroes(); openDialog('rankup'); sfx('rank'); buzz([80, 60, 80, 60, 260]);
     // The transformation plays from the rank just below the new one; the old rank shows until the reveal
     playRankUp(RANKS[Math.max(0, RANKS.indexOf(b) - 1)], b, showRank);
@@ -10226,6 +10270,9 @@ document.addEventListener('click', e => {
   else if (a === 'chalClaim') claimChallenge();
   else if (a === 'evClaim') evClaim(+t.dataset.v);
   else if (a === 'evPrize') evPrize();
+  else if (a === 'evBossWin') evBossWin();
+  else if (a === 'evPoke'){ const e = eventNow(); evSayAt++; const h = e && evBossHTML(e, evState(e)).match(/pb-taunt">([^<]*)</), el = document.querySelector('.evb .pb-taunt'); if (h && el) el.innerHTML = h[1]; buzz(8); }
+  else if (a === 'evShop') openShop();
   else if (a === 'remind') remindToggle(t.dataset.k);
   else if (a === 'remindTest') remindTest();
   else if (a === 'checkin') claimCheckin();
@@ -10751,8 +10798,12 @@ function iconScan(d){
     return {runs, top, bot}; };
   return {d, iTop, iHem:pTop - 1, iL, iR, sl:side(-1), sr:side(1)};
 }
+// outfits recolored at launch (colorways, event and rank gear) wait for their finished art, or the hero would be drawn in
+// the plain garment they're made from and stay that way
+let recolorsDone = !window.TA_EVENTS_READY; if (!recolorsDone) TA_EVENTS_READY.catch(() => {}).then(() => { recolorsDone = true; });
 function iconPx(id){
   if (!id || ICONPX[id] !== undefined) return Promise.resolve(ICONPX[id] || null);
+  if (!recolorsDone && /^(vo|ev|rk)_/.test(id)) return TA_EVENTS_READY.catch(() => {}).then(() => { recolorsDone = true; return iconPx(id); });
   const it = window.TA_SHOP_DATA && TA_SHOP_DATA.items[id]; if (!it || !it.icon) return Promise.resolve(null); const src = it.icon0 || it.icon;   // the original flat icon: outfit icons now show the worn top
   return new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 56; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0, 56, 56);
     res(ICONPX[id] = iconScan(x.getImageData(0, 0, 56, 56).data)); }; im.onerror = () => res(ICONPX[id] = null); im.src = src; });
@@ -11079,7 +11130,7 @@ function paintHeroes(){
   if (document.getElementById('ruImg')) setSprite('ruImg', rankIdx(), g);   // a rank-up shows the new rank
   for (const id of ['heroImg', 'bannerImg', 'cardImg']){ const el = document.getElementById(id); if (el) el.style.filter = glowCss(auraColor()); }   // your aura, at any rank
   if (hasArt(editG)) setSprite('heImg', previewRank, editG);
-  paintEditorExtras(); paintMe(); paintPremBoss();
+  paintEditorExtras(); paintMe(); paintPremBoss(); paintEvBoss();
 }
 function cheer(){
   if (reduceMotion) return;
@@ -11146,7 +11197,7 @@ function renderHeroEditor(){
     + `<div class="he-foot"><button class="btn btn-ghost btn-sm" data-act="heroReset"${Object.keys(look).length || pr.stage || pr.style !== G.defStyle ? '' : ' disabled'}>Reset ${G.label.toLowerCase()} look</button></div>`;
 }
 
-premiumItems(); PB_ORDER.forEach(pbLoot); if (isPremium() && S.founder) save(); applyTheme(); premiumGrant(); appStoreNudge();   // Premium items exist for anyone who owns them; perks and theme only while Premium
+premiumItems(); PB_ORDER.forEach(pbLoot); if (isPremium() && S.founder) save(); applyTheme(); premiumGrant(); rankGearHello(); appStoreNudge();   // Premium items exist for anyone who owns them; perks and theme only while Premium
 checkItems(); checkAch(); save();   // gear and achievements already earned before they existed unlock on first load
 // The title screen covers the app on launch, so the first full draw (the slowest thing at startup, most of a
 // second on a phone) waits until the title is up and the splash has gone. Leaving the title draws it at once.

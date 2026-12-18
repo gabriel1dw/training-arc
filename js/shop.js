@@ -192,6 +192,8 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
   // every pack can add items to a month; they all join that month's season
   const seasonFor = d => { const all = (D().seasons || []).filter(s => s.month === d.getMonth() + 1); if (!all.length) return null;
     return Object.assign({}, all[0], { items: [...new Set(all.flatMap(s => s.items))] }); };
+  // a limited event (the event pack): while it's on, every day shop also sells its gear and the shops dress up for it
+  const eventOn = d => { const k = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return (window.TA_EVENTS || []).find(e => k >= e.from && k <= e.to) || null; };
   function untilHour(now, hour) { const e = new Date(now); e.setHours(hour, 0, 0, 0); if (e <= now) e.setDate(e.getDate() + 1); return e; }
   function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const AFFORD = 350;   // "affordable": about what one or two workouts pay (a new player starts with 500 Grind)
@@ -229,6 +231,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     if (!sh.special) {
       const wk = (d.weekly || []).filter(id => d.items[id]);
       if (wk.length) { const id = wk[weekIndex(date) % wk.length]; extra.push(id); tags[id] = 'week'; }
+      const ev = eventOn(date); if (ev) for (const id of ev.shop || []) if (d.items[id]) { extra.push(id); tags[id] = 'event'; }
       const se = seasonFor(date);
       if (se) {   // 1 limited item a day, or 2 once a month has 6+ (they cycle so you see the whole set)
         const ids = se.items.filter(id => d.items[id] && !tags[id]), n = Math.min(ids.length, ids.length >= 6 ? 2 : 1);
@@ -236,7 +239,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       }
     }
     const items = extra.concat(daily.filter(id => !tags[id]));
-    return { items, tags, season: sh.special ? null : seasonFor(date), deal: extra.length + Math.floor(r() * (items.length - extra.length)) };
+    return { items, tags, season: sh.special ? null : seasonFor(date), event: sh.special ? null : eventOn(date), deal: extra.length + Math.floor(r() * (items.length - extra.length)) };
   }
 
   window.TA_SHOP = {
@@ -293,7 +296,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       const ch = CHESTS.find(c => c.id === tid), d = D(); if (!ch) return null;
       const bal = ch.cur === 'c' ? ST.coins : ST.gems; if (bal < ch.price) return { error: 'funds', short: ch.price - bal, chest: ch };
       if (ch.cur === 'c') ST.coins -= ch.price; else ST.gems -= ch.price;
-      const limited = new Set((d.seasons || []).flatMap(s => s.items)), pool = Object.values(d.items).filter(i => !i.drop && !i.premium && !i.vault && !/^(pb|pm)_/.test(i.id) && i.price > 0 && !limited.has(i.id));
+      const limited = new Set((d.seasons || []).flatMap(s => s.items)), pool = Object.values(d.items).filter(i => !i.drop && !i.premium && !i.vault && !i.event && !/^(pb|pm)_/.test(i.id) && i.price > 0 && !limited.has(i.id));
       const roll = w => { let r = Math.random() * Object.values(w).reduce((a, b) => a + b, 0); for (const [k, v] of Object.entries(w)) if ((r -= v) < 0) return k; return Object.keys(w)[0]; };
       const pity = (ST.chestPity || 0) >= PITY - 1, got = [];
       for (let k = 0; k < ch.rolls; k++) {
@@ -367,7 +370,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
 .tsh-card .tg.tsh-cx{background:var(--rc);color:#14121c}.tsh-chest .ic{width:52px;height:52px;top:2px}
 .tsh-card .tg.own{background:#3c8250}.tsh-card .tg.dr{background:#c8402f}
 .tsh-card .tsh-pr.gear{padding:0 4px;font-size:6px;letter-spacing:.3px;max-width:62px;overflow:hidden}.tsh-card.lock img.ic{filter:brightness(0) opacity(.55)}.tsh-card.lock .nm{color:var(--muted)}
-.tsh-btn.lk{background:#4a4a56;box-shadow:none}.tsh-card .tg.tsh-wk{background:#7a5cff}.tsh-card .tg.tsh-ss{background:#ff8a1a;color:#1b1b22}.tsh-card .tg.eq{background:var(--accent);color:var(--tagtxt)}
+.tsh-btn.lk{background:#4a4a56;box-shadow:none}.tsh-card .tg.tsh-wk{background:#7a5cff}.tsh-card .tg.tsh-ev{background:#2f9fe8;color:#fff}.tsh-card .tg.tsh-ss{background:#ff8a1a;color:#1b1b22}.tsh-card .tg.eq{background:var(--accent);color:var(--tagtxt)}
 .tsh-card .sale{position:absolute;right:0;top:0;width:0;height:0;border-top:26px solid #e6323c;border-left:26px solid transparent}
 .tsh-card .salet{position:absolute;right:1px;top:3px;color:#fff;font:900 6px/1 var(--ff);transform:rotate(45deg)}
 .tsh-card .spk{position:absolute;width:3px;height:3px;background:#fff6c8;box-shadow:0 0 3px #ffe08a;animation:tsh-blink 1.3s steps(1) infinite}
@@ -451,6 +454,23 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
 .tsh-sheet .tsh-btn{left:128px;right:6px;top:222px;width:auto;height:30px;font-size:11px}
 .tsh-sheet .tsh-btn img{width:11px;height:12px}
 @media (prefers-reduced-motion: reduce){.tsh-sheet,.tsh-shade{transition:none}}
+/* iPad: the scene scales up to the wider stage, four items across, and the try-on sheet's text uses the extra room */
+.tsh-wide .tsh-scene{height:120px;transform:scale(1.3334);transform-origin:0 0}
+.tsh-wide .tsh-top,.tsh-wide .tsh-tabs{width:100%}
+.tsh-wide .tsh-bub{left:12px;top:46px;width:170px}
+.tsh-wide .tsh-chips{left:12px;top:118px}
+.tsh-wide .tsh-tabs{top:160px}.tsh-wide .tsh-bar{top:191px}
+.tsh-wide .tsh-grid{top:213px;width:auto;right:6px;grid-template-columns:repeat(4,1fr)}
+.tsh-wide .tsh-sheet .tsh-try{left:24px}
+.tsh-wide .tsh-sheet .tsh-buy{left:156px;width:192px}
+.tsh-wide .tsh-sheet .tsh-buy .bn,.tsh-wide .tsh-sheet .tsh-buy .br,.tsh-wide .tsh-sheet .tsh-buy .bd{max-width:186px}
+.tsh-wide .tsh-sheet .tsh-btn{left:156px;right:12px}
+.tsh-garl{position:absolute;left:0;right:0;top:34px;height:15px;background-repeat:repeat-x;background-size:54px 30px;image-rendering:pixelated;animation:tsh-garl 1.6s steps(1) infinite;pointer-events:none}
+@keyframes tsh-garl{0%,49%{background-position:0 0}50%,100%{background-position:0 -15px}}
+.tsh-evt{position:absolute;right:6px;top:115px;height:13px;display:flex;align-items:center;gap:3px;padding:0 6px;border-radius:4px;background:var(--e2);color:var(--e1);border:1px solid var(--e1);font:800 7px/1 var(--ff);pointer-events:none}
+.tsh-wide .tsh-evt{right:12px;top:142px}
+.tsh-scene .ev-fx{z-index:0}
+@media (prefers-reduced-motion: reduce){.tsh-garl{animation:none}}
 `;
   let styled = false;
   const FONTS = { serif: 'Georgia,"Times New Roman",serif', mono: 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', sans: 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif' };
@@ -471,6 +491,19 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     ctl.remount();
     return { get shop() { return ctl.cur.shop; }, destroy() { ctl.cur && ctl.cur.destroy(); }, refresh: () => ctl.remount() };
   };
+
+  // while an event is on: a string of lights under the sign (with snow on it in winter), its weather over the scene
+  // and its name on a tag. The weather is the app's own event canvas (evFxStart draws every one on the page).
+  const garlands = {};
+  function garland(ev) { if (garlands[ev.id]) return garlands[ev.id];
+    const w = 54, h = 15, c = document.createElement('canvas'); c.width = w; c.height = h * 2; const x = c.getContext('2d'), snow = ev.fx === 'snow';
+    const px = (X, Y, col, ww = 1, hh = 1) => { x.fillStyle = col; x.fillRect(X, Y, ww, hh); }, sag = X => 1 + Math.round(Math.sin(X / w * Math.PI) * 5);
+    const cols = snow ? ['#ff5a5a', '#ffd23f', '#4cc3ff', '#3ddc97', '#ff8ac8'] : ['#ffd23f', '#ff5a8a', '#4cc3ff', '#3ddc97', '#ffffff'];
+    for (let f = 0; f < 2; f++) { const o = f * h;
+      for (let X = 0; X < w; X++) { const y = sag(X); px(X, o + y, snow ? '#1f6b3a' : '#b8860b'); px(X, o + y + 1, X % 2 ? (snow ? '#2f9a55' : '#ffe08a') : (snow ? '#14482a' : '#e0a91f')); if (snow && X % 3 === 0) px(X, o + y + 2, '#1f6b3a'); if (snow && X % 7 < 4) px(X, o + y, '#f4faff'); }
+      [5, 16, 27, 38, 49].forEach((X, i) => { const y = o + sag(X) + 2, lit = (i + f) % 2 === 0; x.globalAlpha = lit ? .3 : 0; px(X - 2, y, cols[i], 5, 6); x.globalAlpha = 1; px(X, y, '#3a3a4a'); x.globalAlpha = lit ? 1 : .5; px(X - 1, y + 1, cols[i], 3, 3); px(X, y + 4, cols[i]); x.globalAlpha = 1; if (lit) px(X - 1, y + 1, '#ffffff'); }); }
+    return garlands[ev.id] = c.toDataURL(); }
+  const eventDress = d => { const ev = eventOn(d); return ev ? `<div class="tsh-garl" aria-hidden="true" style="background-image:url(${garland(ev)})"></div><div class="tsh-evt" style="--e1:${ev.c1};--e2:${ev.c2}">${esc(ev.icon)} ${esc(ev.name.toUpperCase())}</div>` : ''; };
 
   function mount(el, opts, ctl) {
     const data = D(), date = ctl.now();
@@ -493,6 +526,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const prem = () => !!(opts.isPremium && opts.isPremium()), giftReady = d => prem() && ST.vaultGift !== weekIndex(d);
     stage.innerHTML = `
   <div class="tsh-scene"><img src="${shop.bg}" alt="">${shop.anim ? `<div class="tsh-kp" style="left:${shop.anim.x}px;top:${shop.anim.y}px;width:${shop.anim.w}px;height:${shop.anim.h}px;background-image:url(${shop.anim.sheet});--fw:${shop.anim.w * shop.anim.frames}px;animation-duration:${shop.anim.frames * shop.anim.ms}ms;animation-timing-function:steps(${shop.anim.frames})"></div>` : `<img class="tsh-body" src="${shop.body}" alt="">`}<img src="${shop.fore}" alt=""><canvas width="${W}" height="172"></canvas></div>
+  ${eventDress(date)}
   <div class="tsh-top"><div class="tsh-title">${esc(shop.title)}</div>
     <div class="tsh-money" title="Glory"><img src="${data.gemIcon}" alt="Glory"><span class="tsh-gems"></span><button aria-label="How to earn Glory" class="tsh-getgems">+</button></div>
     <div class="tsh-money" title="Grind"><img src="${data.coinIcon}" alt="Grind"><span class="tsh-coins"></span><button aria-label="How to earn Grind" class="tsh-getcoins">+</button></div></div>
@@ -519,10 +553,13 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     <p>Aurelia opens the vault only for Premium champions. Inside: gilded capes, auras, hair dyes and titles you can't get anywhere else, the Champion's Vault loot, and a free gift every week.</p>
     <div class="tsh-vbtns"><button class="tsh-vno">NOT NOW</button><button class="tsh-vgo">SEE PREMIUM</button></div></div>`;
     wrap.appendChild(stage); el.appendChild(wrap);
+    const evc = eventOn(date); if (evc && window.evFxStart) { const c = document.createElement('canvas'); c.className = 'ev-fx'; c.dataset.fx = evc.fx; c.setAttribute('aria-hidden', 'true'); stage.querySelector('.tsh-scene').appendChild(c); setTimeout(window.evFxStart, 0); }
     const $ = s => stage.querySelector(s);
     // the stage keeps its 270-wide design but grows as tall as the screen allows, so the grid gets the extra room
-    function fit() { const w = wrap.clientWidth, h = wrap.clientHeight, Hd = Math.max(H, Math.min(720, Math.round(W * h / Math.max(1, w))));
-      stage.style.height = Hd + 'px'; const s = Math.min(w / W, h / Hd) || 1; stage.style.transform = `scale(${s})`; }
+    // (iPad: a 360-wide design instead, so the grid fits four items across)
+    function fit() { const w = wrap.clientWidth, h = wrap.clientHeight, wide = w >= 700, Wd = wide ? 360 : W, Hd = Math.max(wide ? 440 : H, Math.min(720, Math.round(Wd * h / Math.max(1, w))));
+      stage.classList.toggle('tsh-wide', wide); stage.style.width = Wd + 'px';
+      stage.style.height = Hd + 'px'; const s = Math.min(w / Wd, h / Hd) || 1; stage.style.transform = `scale(${s})`; }
     const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; ro ? ro.observe(wrap) : addEventListener('resize', fit); fit();
     $('.tsh-enter').onclick = () => { $('.tsh-intro').hidden = true; ST.nightIntro = nightKey(ctl.now()); persist(ST); };
     const sw = $('.tsh-sw'); if (sw) sw.onclick = () => { ctl.preferDay = shop.special; ctl.remount(); };
@@ -539,6 +576,8 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const V = SHOP_VOICE[shopId] || SHOP_VOICE['dojo-supply'], pick = a => a[Math.floor(Math.random() * a.length)];
     const lines = [pick(V.hi)];
     if (!shop.special && !shop.vault) {
+      if (stock.event && stock.event.shop) { const left = Math.floor((new Date(date.getFullYear(), ...stock.event.to.split('-').map((n, i) => +n - (i ? 0 : 1)), 23, 59) - date) / 864e5) + 1;
+        lines.push(`${stock.event.name} gear is in! It leaves in ${left} day${left === 1 ? '' : 's'}.`); }
       const wk = Object.keys(stock.tags).find(k => stock.tags[k] === 'week');
       if (wk) lines.push(V.week(data.items[wk].name));
       if (stock.season) { const left = new Date(date.getFullYear(), date.getMonth() + 1, 1) - date, n = Math.ceil(left / 864e5);
@@ -617,7 +656,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
         return `<button class="tsh-card${selId === id ? ' sel' : ''}" role="listitem" data-id="${id}" style="--rc:${data.rarity[it.r]}" aria-label="${esc(it.name)}, ${data.rarityName[it.r]}, ${priceOf(id)} ${it.cur === 'c' ? 'Grind' : 'Glory'}">
           <span class="rk"></span><span class="ped"></span><img class="ic" src="${it.icon}" alt="">${spk}<span class="nm">${esc(it.name)}</span>
           <span class="tsh-pr"><img src="${it.cur === 'c' ? data.coinIcon : data.gemIcon}" alt="">${deal ? `<s>${fmt(it.price)}</s>` : ''}${fmt(priceOf(id))}</span>
-          ${deal ? '<span class="sale"></span><span class="salet">-30%</span>' : eq ? '<span class="tg eq">ON</span>' : owned ? '<span class="tg own" title="Owned">✓</span>' : stock.tags[id] === 'week' ? '<span class="tg tsh-wk">WEEKLY</span>' : stock.tags[id] === 'season' ? '<span class="tg tsh-ss">LIMITED</span>' : (sty.card === 'vend' ? `<span class="code">${code}</span>` : '')}
+          ${deal ? '<span class="sale"></span><span class="salet">-30%</span>' : eq ? '<span class="tg eq">ON</span>' : owned ? '<span class="tg own" title="Owned">✓</span>' : stock.tags[id] === 'week' ? '<span class="tg tsh-wk">WEEKLY</span>' : stock.tags[id] === 'event' ? '<span class="tg tsh-ev">EVENT</span>' : stock.tags[id] === 'season' ? '<span class="tg tsh-ss">LIMITED</span>' : (sty.card === 'vend' ? `<span class="code">${code}</span>` : '')}
         </button>`;
       }).join('') : `<div class="tsh-empty">${stock.items.some(inTab) ? 'You own everything here today.<br>Tap SHOW OWNED to see it,<br>or check back tomorrow!' : 'Nothing in this tab today.<br>Check back tomorrow!'}</div>`;
       stage.querySelectorAll('.tsh-card').forEach(b => b.onclick = () => { selId = b.dataset.id; const it = data.items[selId];
@@ -646,7 +685,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     function renderBuy() {
       const id = selId, it = data.items[id], owned = ST.owned.includes(id), eq = ST.equipped[it.type] === id;
       $('.tsh-buy img').src = it.icon; $('.tsh-buy .bn').textContent = it.name.toUpperCase();
-      $('.tsh-buy .br').textContent = data.rarityName[it.r] + ' · ' + TYPE_SLOT[it.type] + (it.drop ? ' · BOSS DROP' : stock.tags[id] === 'week' ? ' · THIS WEEK ONLY' : stock.tags[id] === 'season' ? ' · LIMITED: ' + stock.season.name : ''); $('.tsh-buy .br').style.color = data.rarity[it.r];
+      $('.tsh-buy .br').textContent = data.rarityName[it.r] + ' · ' + TYPE_SLOT[it.type] + (it.drop ? ' · BOSS DROP' : stock.tags[id] === 'week' ? ' · THIS WEEK ONLY' : stock.tags[id] === 'event' ? ` · ${stock.event.name.toUpperCase()} ONLY` : stock.tags[id] === 'season' ? ' · LIMITED: ' + stock.season.name : ''); $('.tsh-buy .br').style.color = data.rarity[it.r];
       if (it.drop) { const pg = TA_SHOP.bossProgress(it.drop); $('.tsh-buy .bd').textContent = (owned ? it.desc : 'Beat the ' + bossOf(it) + ' to unlock') + ' · ' + pg.have + '/' + pg.total + ' found'; }
       else $('.tsh-buy .bd').textContent = it.desc;
       const b = $('.tsh-btn'); b.classList.toggle('eqd', eq);

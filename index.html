@@ -440,8 +440,10 @@ const EARS = {
     P.ell(38, 15, 2.6, 12, c.inner, {clip:1, edge:false, rot:-.15}); P.ell(58, 15, 2.6, 12, c.inner, {clip:1, edge:false, rot:.15}); },
   rose:(P, c) => { P.poly([[28, 26], [22, 22], [26, 34]], c.ear || c.body); P.poly([[68, 26], [74, 22], [70, 34]], c.ear || c.body); }
 };
+EARS.none = () => {};
 const FLOPS = (P, c) => { P.ell(25, 42, 7, 14, [c.ear || c.body, 'fur'], {rot:.35}); P.ell(71, 42, 7, 14, [c.ear || c.body, 'fur'], {rot:-.35}); };   // floppy ears go in front of the head
 const TAILS = {
+  none:() => {},
   cat:(P, c) => { P.cap(64, 78, 80, 70, 3.5, 3.2, [c.tailC || c.body, 'fur']); P.cap(80, 70, 82, 54, 3.2, 3, [c.tailC || c.body, 'fur']); P.cap(82, 54, 76, 46, 3, 2.8, [c.tip || c.tailC || c.body, 'fur']); },
   fox:(P, c) => { P.ell(74, 64, 12, 20, [c.tailC || c.body, 'fur'], {rot:.5}); P.ell(80, 50, 6, 8, [c.tip || '#f4f0ea', 'fur'], {rot:.5, clip:1, base:1}); },
   bear:(P, c) => P.ell(68, 80, 5, 5, [c.body, 'fur']),
@@ -451,25 +453,28 @@ const TAILS = {
 // c = {body, belly, muzzle, inner, iris, nose, ears, tail, wide?}
 function critter(P, c){
   const w = c.wide || 0;
-  P.shadow(48, 88, 25 + w);
-  (TAILS[c.tail] || TAILS.cat)(P, c);
+  if (!c.noShadow) P.shadow(48, 88, 25 + w);
+  (TAILS[c.tail] || TAILS.cat)(P, c); if (c.afterTail) c.afterTail(P);
   P.ell(48, 70, 20 + w, 16, [c.body, 'fur']);                                                      // body
   P.ell(48, 73, 12 + w * .6, 11, [c.belly || c.body, 'fur'], {clip:1, base:1, lift:.18});          // belly
   P.ell(32 - w, 84, 8, 4, [c.body, 'fur']); P.ell(64 + w, 84, 8, 4, [c.body, 'fur']);              // hind feet
   if (c.ears !== 'flop') (EARS[c.ears] || EARS.cat)(P, c);
-  P.ell(48, 42, 24 + w * .5, 20, [c.body, 'fur']);                                                 // head
+  if (c.behind) c.behind(P);
+  P.ell(48, 42, 24 + w * .5, 20, [c.body, c.smooth ? '' : 'fur']);                                                 // head
   if (c.ears === 'flop') FLOPS(P, c);
   if (c.muzzle) P.ell(48, 51, 10 + w * .4, 7, [c.muzzle, 'fur'], {clip:1, base:1, lift:.22});
   P.cap(40, 70, 40, 82, 4.2, 4, [c.paw || c.body, 'fur']); P.cap(56, 70, 56, 82, 4.2, 4, [c.paw || c.body, 'fur']);   // front paws
   const toe = sh(c.paw || c.body, -.45); [38, 41, 54, 57].forEach(x => P.line(x, 83, x, 85, toe, .8));
-  // face
+  // face (markings go on first, under the eyes)
+  if (c.face) c.face(P);
   const nose = c.nose || '#3a2230';
-  P.disc(48, 48, 2.6, 1.8, nose); P.px(47, 47, '#ffffff', .6);
+  if (!c.noNose){ P.disc(48, 48, 2.6, 1.8, nose); P.px(47, 47, '#ffffff', .6); }
   if (c.mouth !== 'none'){ P.line(48, 50, 48, 51, nose); P.px(47, 52, nose); P.px(46, 52, nose, .6); P.px(49, 52, nose); P.px(50, 52, nose, .6); }
   P.eye(38, 41, 7, c.iris || '#4a7a3a'); P.eye(58, 41, 7, c.iris || '#4a7a3a');
   if (c.blush !== false){ P.blush(31, 48); P.blush(63, 48); }
   P.anchor('neck', 48, 58, 32 + w).anchor('brow', 48, 28, 34).anchor('top', 48, 22);
 }
+PETART.critter = critter;   // the newer pets (pets-new.js) build on it too
 const whiskers = (P, c = '#ffffff', a = .7) => { P.line(30, 49, 22, 47, c, a); P.line(30, 51, 22, 52, c, a); P.line(66, 49, 74, 47, c, a); P.line(66, 51, 74, 52, c, a); };
 
 A.pet_puff = P => { critter(P, {body:'#f1edf4', belly:'#ffffff', muzzle:'#ffffff', inner:'#f6a8c0', iris:'#4a8ad8', nose:'#e8708a', ears:'cat', tail:'fox', tip:'#ffffff'});
@@ -762,6 +767,83 @@ A.dr_dragon_egg = P => { P.shadow(48, 90, 22);
   P.dec(B => { const c = '#b8f0ff'; [[40, 30, 46, 40], [46, 40, 42, 50], [42, 50, 50, 58], [56, 24, 60, 34], [60, 34, 56, 44]].forEach(([a, b, x, y]) => B.line(a, b, x, y, c)); });
   if (P.mood !== 'sleep') { P.eye(42, 46, 4, '#b8f0ff', {glow:1}); P.eye(54, 46, 4, '#b8f0ff', {glow:1}); }
   P.anchor('neck', 48, 70, 38).anchor('brow', 48, 26, 30).anchor('top', 48, 18); };
+})();
+
+/* The 1.2 pets: five for the shops, three that belong to the winter events. The shop ones get their shiny versions
+   from the Variety Pack like every other pet; the event ones are only sold or won while their event is on. */
+(() => {
+const A = PETART.PETS, critter = PETART.critter;
+// rings across a bushy tail (drawn right after it, so the body still covers them)
+const rings = (P, col) => [[80, 53], [75, 62], [70, 71]].forEach(([x, y]) => P.ell(x, y, 13, 2.8, [col, 'fur'], {rot:.5, clip:1, edge:false}));
+
+A.pet_red_panda = P => { critter(P, {body:'#c2552a', belly:'#4a2418', muzzle:'#fff4e4', inner:'#fff4e4', iris:'#5a3014', ears:'bear', tail:'fox', tailC:'#c2552a', tip:'#4a2418', paw:'#3a1c14', nose:'#2a1412',
+    afterTail:p => rings(p, '#f0b878'),
+    face:p => { p.ell(33, 47, 8, 7, ['#fff4e4', 'fur'], {clip:1, edge:false}); p.ell(63, 47, 8, 7, ['#fff4e4', 'fur'], {clip:1, edge:false}); p.ell(37, 31, 4.5, 2.4, '#fff4e4', {clip:1, edge:false, rot:-.25}); p.ell(59, 31, 4.5, 2.4, '#fff4e4', {clip:1, edge:false, rot:.25});
+      p.poly([[30, 44], [34, 44], [31, 56], [27, 54]], '#9a3a1c', {clip:1, edge:false}); p.poly([[66, 44], [62, 44], [65, 56], [69, 54]], '#9a3a1c', {clip:1, edge:false}); }}); };
+A.pet_raccoon = P => { critter(P, {body:'#8c90a2', belly:'#d4d6e0', muzzle:'#f2f2f8', inner:'#c8cad6', iris:'#3a4a6a', ears:'bear', tail:'fox', tailC:'#8c90a2', tip:'#34343f', paw:'#34343f', nose:'#1c1a26', blush:false,
+    afterTail:p => rings(p, '#34343f'),
+    face:p => { p.ell(36, 43, 11, 6.5, ['#2e2e3a', 'fur'], {clip:1, edge:false, rot:.2}); p.ell(60, 43, 11, 6.5, ['#2e2e3a', 'fur'], {clip:1, edge:false, rot:-.2}); p.ell(37, 33, 7, 2.6, ['#f2f2f8', 'fur'], {clip:1, edge:false, rot:-.2}); p.ell(59, 33, 7, 2.6, ['#f2f2f8', 'fur'], {clip:1, edge:false, rot:.2}); p.ell(48, 32, 2.6, 8, ['#5a5c6c', 'fur'], {clip:1, edge:false}); }});
+  P.disc(64, 72, 4.6, 4.6, '#c89020'); P.disc(64, 72, 3.2, 3.2, '#ffe08a'); P.line(64, 70, 64, 74, '#b8860b'); };   // a coin it "found"
+A.pet_hedgehog = P => { P.shadow(48, 88, 28);
+  // the coat of spikes, two rows fanned out behind it, each tip pale
+  const fan = (n, r0, r1, cy, col, tip) => { for (let i = 0; i < n; i++){ const a = Math.PI * (1.12 - 1.24 * i / (n - 1)), x = Math.cos(a), y = -Math.sin(a), px = -y, py = x, b = r0 * .82;
+      P.poly([[48 + x * b + px * 5, cy + y * b + py * 5], [48 + x * r1, cy + y * r1], [48 + x * b - px * 5, cy + y * b - py * 5]], col); P.line(48 + x * (r1 - 5), cy + y * (r1 - 5), 48 + x * (r1 - 1), cy + y * (r1 - 1), tip); } };
+  P.ell(48, 54, 34, 32, '#5a3a2c'); fan(17, 36, 43, 56, '#5a3a2c', '#d8b48a'); fan(14, 30, 38, 54, '#76503a', '#ecd0a4');
+  critter(P, {body:'#f2d8b4', belly:'#fff2dc', muzzle:'#fff2dc', inner:'#e8a890', iris:'#3a2210', ears:'none', tail:'none', nose:'#2a1612', paw:'#e0b88c', noShadow:true,
+    face:p => { for (let i = 0; i < 7; i++){ const x = 30 + i * 6; p.poly([[x - 4.5, 20], [x + 4.5, 20], [x + (i - 3) * .8, 36 - Math.abs(i - 3)]], i % 2 ? '#76503a' : '#5a3a2c', {clip:1}); } }});
+  P.ell(28, 33, 5, 5, ['#e8c49a', 'fur']); P.ell(68, 33, 5, 5, ['#e8c49a', 'fur']); P.ell(28, 34, 2.6, 2.8, '#d89078', {clip:1, edge:false}); P.ell(68, 34, 2.6, 2.8, '#d89078', {clip:1, edge:false}); };
+A.pet_axolotl = P => { P.shadow(48, 88, 26);
+  P.poly([[58, 80], [76, 62], [90, 60], [88, 74], [74, 86]], '#f7a8c4'); P.poly([[64, 80], [78, 66], [86, 65], [84, 73], [73, 82]], '#ffd0de', {clip:1, edge:false});   // tail fin
+  for (const s of [-1, 1]) [[-.75, 21], [-.2, 24], [.35, 20]].forEach(([a, l], i) => { const x0 = 48 + s * 20, y0 = 36 + i * 6, x1 = x0 + s * Math.cos(a) * l, y1 = y0 + Math.sin(a) * l; P.cap(x0, y0, x1, y1, 3, 1.4, '#e8487e');
+      for (let k = 2; k < 6; k++){ const u = k / 6, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u; P.line(x, y, x + s * 1.5, y - 4, '#ff8ab0'); P.line(x, y, x + s * 1.5, y + 4, '#c8305e'); } });   // feathery gills
+  critter(P, {body:'#f9b6cc', belly:'#ffe6ee', muzzle:'#f9b6cc', iris:'#2a1a3a', ears:'none', tail:'none', mouth:'none', nose:'#f9b6cc', noNose:true, smooth:true, noShadow:true, wide:2});
+  P.dec(B => { B.line(42, 51, 54, 51, '#c84a74'); B.set(41, 50, '#c84a74'); B.set(55, 50, '#c84a74'); B.line(46, 52, 50, 52, '#ff7aa0'); });
+  [[34, 33], [61, 32], [56, 28]].forEach(([x, y]) => P.disc(x, y, 1.3, 1, '#f08aac', .8)); };
+A.pet_capybara = P => { critter(P, {body:'#a8744a', belly:'#c89868', muzzle:'#8a5a38', inner:'#6a4028', iris:'#2a1810', ears:'none', tail:'none', nose:'#3a2016', wide:3, paw:'#7a4e30',
+    behind:p => { p.ell(30, 25, 5, 5.5, ['#8a5a38', 'fur']); p.ell(66, 25, 5, 5.5, ['#8a5a38', 'fur']); },
+    face:p => { p.ell(48, 34, 15, 12, ['#b8845a', 'fur'], {clip:1, edge:false}); p.ell(48, 51, 15, 10, '#7a4c2e', {lift:.1}); }, noNose:true, mouth:'none'});
+  P.ell(48, 45, 8, 3.4, '#4a2a1a', {clip:1, edge:false}); P.dec(B => { B.disc(44, 45, 1.4, 1, '#1c0c08'); B.disc(52, 45, 1.4, 1, '#1c0c08'); B.line(48, 48, 48, 53, '#3a1c10'); B.line(42, 55, 47, 54, '#3a1c10'); B.line(49, 54, 54, 55, '#3a1c10'); });
+  P.ell(48, 16.5, 7.5, 6.5, ['#ffa02e', 'speck']); P.poly([[49, 10], [57, 5], [56, 11]], '#4aa84a'); P.cap(48, 11, 48, 8, .9, .8, '#5a3a1a');   // a little orange, perfectly balanced
+  P.anchor('top', 48, 11); };
+
+// ---------- the winter events' own pets ----------
+A.ev_pet_polar_cub = P => { critter(P, {body:'#f2f8ff', belly:'#ffffff', muzzle:'#ffffff', inner:'#b8d4f0', iris:'#2a4a7a', ears:'bear', tail:'bear', nose:'#24304a', paw:'#3a7ad8'});
+  // knitted mittens and ear warmers
+  for (const x of [40, 56]) P.ell(x, 77, 5.4, 2.4, '#ffffff');
+  P.cap(27, 33, 36, 21, 1.6, 1.6, '#e0405a'); P.cap(36, 21, 60, 21, 1.6, 1.6, '#e0405a'); P.cap(60, 21, 69, 33, 1.6, 1.6, '#e0405a'); for (const x of [25, 71]) P.ell(x, 40, 5.5, 7, ['#e0405a', 'fur']);
+  [[14, 24], [82, 18], [86, 58]].forEach(([x, y]) => P.sparkle(x, y, '#bfe4ff', 1)); };
+A.ev_pet_snowling = P => { P.shadow(48, 88, 24);
+  P.cap(30, 62, 14, 50, 1.6, 1.2, '#6a4628'); P.cap(17, 52, 11, 54, 1, .7, '#6a4628'); P.cap(17, 52, 15, 45, 1, .7, '#6a4628'); P.cap(66, 62, 82, 50, 1.6, 1.2, '#6a4628'); P.cap(79, 52, 85, 54, 1, .7, '#6a4628'); P.cap(79, 52, 81, 45, 1, .7, '#6a4628');
+  P.ell(48, 70, 23, 18, '#e4f0ff', {lift:.12}); P.ell(48, 42, 20, 17, '#eef6ff', {lift:.12});
+  [[48, 66], [48, 74], [48, 81]].forEach(([x, y]) => { P.disc(x, y, 2.2, 2.2, '#2a3048'); P.px(x - 1, y - 1, '#9ab4d8'); });
+  P.eye(39, 41, 6, '#2a6ad8'); P.eye(57, 41, 6, '#2a6ad8'); P.poly([[46, 45], [46, 50], [62, 50]], '#ff8a2a'); P.dec(B => [[41, 53], [44, 55], [48, 56], [52, 55], [55, 53]].forEach(([x, y]) => B.set(x, y, '#2a3048'))); P.blush(31, 48); P.blush(62, 48);
+  // a knitted beanie with a pompom
+  P.poly([[28, 33], [32, 20], [48, 14], [64, 20], [68, 33]], ['#3a7ad8', 'cloth']); P.ell(48, 33, 21, 4, ['#ffffff', 'fur']); P.ell(48, 13, 5, 5, ['#ffffff', 'fur']); for (const x of [36, 44, 52, 60]) P.line(x, 22, x, 28, '#9fd0ff', .7);
+  P.anchor('neck', 48, 58, 34).anchor('brow', 48, 33, 38).anchor('top', 48, 14); };
+A.ev_pet_ticktock = P => { P.shadow(48, 88, 20);
+  P.cap(40, 78, 39, 86, 1.6, 1.4, '#e89a2a'); P.cap(56, 78, 57, 86, 1.6, 1.4, '#e89a2a'); P.ell(37, 87, 5, 2, '#e89a2a'); P.ell(59, 87, 5, 2, '#e89a2a');
+  P.ell(20, 56, 7, 12, ['#f2c230', 'feather'], {rot:.35}); P.ell(76, 56, 7, 12, ['#f2c230', 'feather'], {rot:-.35});
+  P.ell(48, 54, 27, 26, ['#e8b02a', 'metal']); P.ell(48, 54, 22, 21, '#fff8e4', {clip:1, base:1, lift:.15});
+  P.dec(B => { for (let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, r = 18.5; B.disc(48 + Math.cos(a) * r, 54 + Math.sin(a) * r, i % 3 ? .8 : 1.5, i % 3 ? .8 : 1.5, i % 3 ? '#c8a050' : '#7a4a10'); } });
+  P.eye(39, 50, 7, '#7a3ad8'); P.eye(57, 50, 7, '#7a3ad8'); P.poly([[44, 55], [52, 55], [48, 61]], '#ff8a2a'); P.line(48, 63, 48, 70, '#3a2440'); P.line(48, 63, 43, 67, '#3a2440'); P.blush(31, 57); P.blush(62, 57);
+  P.poly([[36, 30], [48, 4], [60, 30]], '#7a3ad8'); P.poly([[40, 22], [56, 22], [58, 26], [38, 26]], '#ffd23f', {clip:1, edge:false}); P.poly([[44, 13], [52, 13], [53.5, 16], [42.5, 16]], '#ff5a8a', {clip:1, edge:false}); P.ell(48, 5, 4, 4, ['#ffd23f', 'fur']);
+  [[12, 20], [84, 24], [82, 76]].forEach(([x, y]) => P.sparkle(x, y, '#ffe27a', 1));
+  P.anchor('neck', 48, 78, 34).anchor('brow', 48, 34, 34).anchor('top', 48, 14); };
+
+const icon = id => { try { return PETART.render(A[id], {form:0, mood:'happy'}).toDataURL(); } catch (e){ return ''; } };
+const pet = (id, name, r, price, cur, desc, more) => ({id, type:'pet', name, r, price, cur, icon:icon(id), desc, ...more});
+const items = {}; [
+  pet('pet_capybara', 'Chill Capybara', 'R', 690, 'c', 'Never in a hurry. Never skips a day either.'),
+  pet('pet_hedgehog', 'Spike Hedgehog', 'C', 420, 'c', 'Small, round and very hard to push around.'),
+  pet('pet_raccoon', 'Bandit Raccoon', 'R', 740, 'c', 'It swears that coin was already in its paw.'),
+  pet('pet_red_panda', 'Red Panda', 'E', 1300, 'c', 'Does pull-ups on anything that holds still.'),
+  pet('pet_axolotl', 'Axolotl', 'E', 180, 'g', 'Recovers from anything. Absolutely anything.')
+].forEach(i => { items[i.id] = i; });
+(window.TA_ITEM_PACKS = window.TA_ITEM_PACKS || []).push({id:'pack-pets-12', name:'New Companions', items,
+  pools:{'camp-supply':['pet_capybara', 'pet_red_panda'], 'dojo-supply':['pet_red_panda', 'pet_hedgehog'], 'vend-o-matic':['pet_raccoon', 'pet_axolotl'], 'sky-bazaar':['pet_axolotl', 'pet_capybara'], 'neon-gear':['pet_raccoon', 'pet_hedgehog']}});
+window.TA_EVENT_PETS = [pet('ev_pet_polar_cub', 'Polar Cub', 'E', 1200, 'c', 'Mittens on, ready to train in any weather.', {event:'winter-arc'}),
+  pet('ev_pet_snowling', 'Snowling', 'L', 0, 'c', 'Rolled off Big Flurry when he fell. It follows you now.', {event:'winter-arc', drop:true, bossName:'Big Flurry'}),
+  pet('ev_pet_ticktock', 'Tick-Tock', 'L', 0, 'c', 'Hatched at midnight on January 1. Always on time.', {event:'fresh-start', drop:true, bossName:'Father Timeout'})];
 })();
 
 </script>
@@ -3005,6 +3087,58 @@ A.dr_dragon_egg = P => { P.shadow(48, 90, 22);
       P([[37, 22 + b], [59, 22 + b], [58, 25 + b], [38, 25 + b]], '#7fd8ff');
       c.fillStyle = 'rgba(240,250,255,.8)'; for (let k = 0; k < 3; k++){ const ph = (t + k / 3) % 1; c.beginPath(); c.arc(48 + (ph - .5) * 8, 46 + b + ph * 5, 1.3 - ph, 0, TAU); c.fill(); } } });
 
+  /* ---------- the winter events' bosses (no month: they show up with their event, for everyone) ---------- */
+  // Winter Arc: a snowman who never left the gym, plates for buttons, pressing a frozen barbell
+  B.push({id:'big_flurry', month:0, name:'BIG FLURRY', taunt:'"Snow days are my leg days."', theme:{accent:'#8fdcff', hp:'#3a9af0', edge:'#e8faff'}, out:'#142848',
+    draw(c, t, T){ const {lin, rad, E, P, L} = T, b = Math.round(S(t) * 1.5), pr = Math.round((S(t + .1) + 1) * 2.5), by = 10 + pr, snow = (x, y, r) => rad(x, y, r * 1.15, ['#ffffff', '#e4f2ff', '#a4c8ec', '#5a86bc']);
+      E(48, 92, 31, 4, 'rgba(10,30,60,.5)');
+      // arms: thick frozen logs, elbows out, up to the bar
+      for (const s of [-1, 1]){ const ex = 48 + s * 31, hx = 48 + s * 25; L([[48 + s * 18, 46 + b], [ex, 36 + b], [hx, by + 2]], '#3e2616', 10); L([[48 + s * 18, 46 + b], [ex, 36 + b], [hx, by + 2]], '#8a5c3a', 7.5); L([[48 + s * 18, 44 + b], [ex - s, 34 + b]], '#b88a5e', 2); L([[ex, 36 + b], [ex + s * 6, 32 + b]], '#6a4428', 2); E(48 + s * 23, 42 + b, 7.5, 6, snow(48 + s * 23, 42 + b, 7)); }
+      // three packed snowballs
+      E(48, 74, 27, 18, snow(48, 74, 27)); E(48, 51 + b, 21, 16, snow(48, 51 + b, 21));
+      for (let k = 0; k < 16; k++){ const a = k * 2.4, r = 6 + (k * 5 % 17); E(48 + Math.cos(a) * r * 1.2, 74 + Math.sin(a) * r * .75, 1.4, .8, 'rgba(120,165,215,.55)'); }
+      // a chest cut into the snow
+      T.Q(34, 50 + b, 41, 58 + b, 47, 52 + b, 'rgba(80,130,190,.75)', 1.4); T.Q(49, 52 + b, 55, 58 + b, 62, 50 + b, 'rgba(80,130,190,.75)', 1.4);
+      for (const [x, y] of [[48, 66], [48, 76], [48, 85]]){ E(x, y, 4.6, 4.2, '#1c2438'); E(x, y, 3.6, 3.2, '#465270'); E(x - 1, y - 1, 1.6, 1.2, '#9ab0d8'); E(x, y, 1.1, 1, '#0c1020'); }
+      // head, coal eyes lit blue, a carrot, a coal grin
+      E(48, 31 + b, 14, 12.5, snow(48, 31 + b, 14));
+      L([[37, 25 + b], [45, 28.5 + b]], '#2a1a12', 2.4); L([[59, 25 + b], [51, 28.5 + b]], '#2a1a12', 2.4);
+      for (const s of [-1, 1]){ E(48 + s * 6, 31 + b, 3, 2.6, '#101a30'); E(48 + s * 6, 31 + b, 1.6, 1.4, '#5ae0ff'); E(48 + s * 6 - .5, 30.4 + b, .6, .6, '#ffffff'); }
+      P([[46, 33 + b], [50, 33 + b], [49, 41 + b + S(t) * .5]], lin(46, 33, 50, 41, ['#ffb04a', '#e8641a'])); for (const [x, y] of [[40, 37], [43, 39.4], [53, 39.4], [56, 37]]) E(x, y + b, 1.3, 1.1, '#141c30');
+      // scarf, its tail swinging
+      P([[34, 41 + b], [62, 41 + b], [60, 46 + b], [36, 46 + b]], lin(0, 41, 0, 46, ['#ff6a7a', '#c01c38'])); P([[37, 45 + b], [43, 45 + b], [38 + S(t) * 2, 62 + b], [31 + S(t) * 2, 60 + b]], lin(34, 45, 40, 62, ['#f04a5e', '#a01228'])); L([[35 + S(t) * 1.4, 55 + b], [40 + S(t) * 1.4, 56 + b]], '#ffd8dc', 1.4); for (let k = 0; k < 5; k++) L([[38 + k * 5, 41.5 + b], [37 + k * 5, 45.5 + b]], 'rgba(255,215,220,.8)', 1.1);
+      // a battered top hat with an icy band
+      P([[38, 22 + b], [40, 12 + b], [56, 12 + b], [58, 22 + b]], lin(38, 10, 58, 22, ['#4a5070', '#1c2036'])); P([[38, 19 + b], [58, 19 + b], [58.6, 22 + b], [37.4, 22 + b]], '#5ac8ff'); E(48, 22.5 + b, 14.5, 2.6, '#262b44'); E(46, 21.8 + b, 11, 1, '#525a80');
+      // the frozen barbell
+      L([[8, by], [88, by]], '#3a4a68', 4); L([[8, by - .6], [88, by - .6]], '#c8dcf4', 1.6);
+      for (const s of [-1, 1]){ E(48 + s * 36, by, 4, 10, lin(0, by - 10, 0, by + 10, ['#8fdcff', '#2a6ab8', '#163a70'])); E(48 + s * 41, by, 3, 7.5, lin(0, by - 8, 0, by + 8, ['#bfeeff', '#4a94d8', '#1c4a88'])); E(48 + s * 36 - 1, by - 4, 1.2, 3, 'rgba(255,255,255,.7)'); for (const q of [-2, 1, 4]) P([[48 + s * 36 + q - 1, by + 9], [48 + s * 36 + q + 1, by + 9], [48 + s * 36 + q, by + 13 + (q & 1) * 2]], '#d8f6ff');
+        E(48 + s * 25, by + 1, 4.6, 4.2, '#8a5c3a'); for (let k = -1; k <= 1; k++) L([[48 + s * 25 + k * 2.6, by - 2], [48 + s * 25 + k * 2.6, by + 3]], '#4a2e1a', .9); }
+      c.fillStyle = 'rgba(240,250,255,.95)'; for (let k = 0; k < 9; k++){ const ph = (t + k / 9) % 1; c.beginPath(); c.arc(8 + (k * 37 % 80) + Math.sin(ph * 6 + k) * 2, 22 + ph * 66, 1 + (k % 2) * .5, 0, TAU); c.fill(); } } });
+
+  // Fresh Start: last year itself, a grandfather clock that wants you to run out of time
+  B.push({id:'father_timeout', month:0, name:'FATHER TIMEOUT', taunt:'"Tick tock. They all quit by the twelfth."', theme:{accent:'#ffd24a', hp:'#e8941a', edge:'#fff0b8'}, out:'#22100a',
+    draw(c, t, T){ const {lin, rad, E, P, L} = T, b = Math.round(S(t) * 1.2), sw = S(t) * 7, arm = S(t + .2) * 2.5;
+      E(48, 92, 28, 4, 'rgba(30,14,4,.55)');
+      const wood = lin(28, 0, 68, 0, ['#a8643a', '#7a4022', '#4a2212']), gold = lin(0, 10, 0, 60, ['#fff0a8', '#e8ac26', '#9a6210']);
+      for (const s of [-1, 1]){ E(48 + s * 12, 88, 8, 4.5, gold); P([[48 + s * 8, 80], [48 + s * 16, 80], [48 + s * 17, 87], [48 + s * 8, 87]], '#5a2c16'); }
+      // brass arms on ball joints, big fists
+      for (const s of [-1, 1]){ const ey = 60 + b - arm * s, hy = 70 + b + arm * s; L([[48 + s * 19, 48 + b], [48 + s * 31, ey]], '#6a400c', 8); L([[48 + s * 19, 48 + b], [48 + s * 31, ey]], '#e8ac26', 5.4); L([[48 + s * 31, ey], [48 + s * 34, hy]], '#6a400c', 9); L([[48 + s * 31, ey], [48 + s * 34, hy]], '#d89a1e', 6.4); E(48 + s * 20, 47 + b, 6.5, 6.5, gold); E(48 + s * 31, ey, 4.4, 4.4, '#fff0a8'); E(48 + s * 34, hy + 5, 7.5, 7, gold); for (let k = -1; k <= 1; k++) L([[48 + s * 34 + k * 3.4, hy + 3], [48 + s * 34 + k * 3.4, hy + 9]], '#7a4c0c', 1); }
+      // the case: carved pilasters, a glass door, the pendulum
+      P([[31, 42 + b], [65, 42 + b], [63, 74], [33, 74]], wood); P([[28, 73], [68, 73], [70, 83], [26, 83]], wood); L([[28, 74], [68, 74]], '#e8ac26', 1.8); L([[27, 82], [69, 82]], '#3a1a0c', 1.4);
+      P([[38, 50 + b], [58, 50 + b], [57, 72], [39, 72]], '#180c18'); L([[38, 50 + b], [58, 50 + b], [57, 72], [39, 72], [38, 50 + b]], '#e8ac26', 1.4);
+      L([[48, 50 + b], [48 + sw * .8, 65]], '#c89020', 1.4); E(48 + sw * .85, 66, 4.4, 4.4, rad(48 + sw * .85, 66, 5, ['#fffbe0', '#ffd24a', '#b87a10'])); L([[40, 53 + b], [43, 68]], 'rgba(255,255,255,.25)', 1.4);
+      for (const s of [-1, 1]){ L([[48 + s * 14, 50 + b], [48 + s * 13, 70]], '#c07a48', 1.4); L([[48 + s * 21, 76], [48 + s * 21, 81]], '#c07a48', 1); }
+      // the dial is his face: numerals, glowing eyes, clock hands for a mustache
+      E(48, 28 + b, 20, 19, gold); E(48, 28 + b, 16.6, 15.8, rad(48, 28 + b, 18, ['#fffdf0', '#f8ead0', '#d8b888']));
+      for (let k = 0; k < 12; k++){ const a = k / 12 * TAU; L([[48 + Math.cos(a) * 14, 28 + b + Math.sin(a) * 13.2], [48 + Math.cos(a) * (k % 3 ? 15 : 12), 28 + b + Math.sin(a) * (k % 3 ? 14.2 : 11.4)]], '#4a2210', k % 3 ? .9 : 1.8); }
+      for (const s of [-1, 1]){ L([[48 + s * 11, 20 + b], [48 + s * 3, 23.5 + b]], '#f4f0e8', 3.4); L([[48 + s * 11, 21 + b], [48 + s * 3, 24.5 + b]], '#a89a88', 1); E(48 + s * 6.4, 27 + b, 3.4, 2.8, '#2a120a'); E(48 + s * 6.4, 27 + b, 1.8, 1.6, '#ffb02a'); E(48 + s * 6.4 - .5, 26.4 + b, .6, .6, '#ffffff');
+        const ma = .32 + Math.sin(t * TAU * 2 + s) * .1, mx = Math.cos(ma), my = Math.sin(ma); L([[48, 33 + b], [48 + s * 10 * mx, 33 + b + 10 * my]], '#2a1410', 2); P([[48 + s * 10 * mx - s * 3, 33 + b + 10 * my - 3], [48 + s * 12 * mx, 33 + b + 12 * my], [48 + s * 10 * mx - s * 4, 33 + b + 10 * my + 1.5]], '#2a1410'); }
+      E(48, 32 + b, 2.2, 2, '#e8ac26'); L([[44, 38.6 + b], [52, 38.6 + b]], '#4a2210', 1.4);
+      // the pediment with two bells
+      P([[29, 14 + b], [48, 3 + b], [67, 14 + b], [62, 17 + b], [48, 10 + b], [34, 17 + b]], wood); L([[30, 14 + b], [48, 4 + b], [66, 14 + b]], '#e8ac26', 1.6); for (const s of [-1, 1]) E(48 + s * 19, 12 + b, 3.6, 3.6, gold); E(48, 6 + b, 4, 4, gold); E(48, 6 + b, 1.8, 1.8, '#fffbe0');
+      // pages of last year's calendar falling away
+      for (let k = 0; k < 4; k++){ const ph = (t + k / 4) % 1, x = k % 2 ? 80 + Math.sin(ph * 6) * 4 : 12 + Math.sin(ph * 6 + 2) * 4, y = 12 + ph * 72; P([[x - 3, y - 3], [x + 3, y - 2 + Math.sin(ph * 9)], [x + 2.6, y + 4], [x - 3.4, y + 3]], '#f4ead4'); L([[x - 3, y - 2.6], [x + 3, y - 1.6]], '#e0405a', 1.6); } } });
+
   /* ---------- fine detail, drawn over (and with destination-over, behind) each boss ---------- */
   const behind = (c, fn) => { c.save(); c.globalCompositeOperation = 'destination-over'; fn(); c.restore(); };
   const dots = (c, pts, r, col) => { c.fillStyle = col; for (const [x, y] of pts){ c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } };
@@ -3230,7 +3364,7 @@ A.dr_dragon_egg = P => { P.shadow(48, 90, 22);
   // What makes pixel art read as solid: inner contour lines where one part meets another (the darker side of every
   // sharp color change gets a dark line), a grain that suits the material (fur and stone rough, ice and armor smooth,
   // and fixed per pixel so it doesn't crawl between frames), and crisp highlights on the hard bits.
-  const GRAIN = {glacier_warden:.03, heartbreaker:.025, bog_troll:.09, bloom_hydra:.05, thunder_roc:.06, solar_lion:.08, heat_djinn:.04, cerberus:.1, scarecrow_king:.1, lantern_wraith:.06, ember_phoenix:.04, yeti_monarch:.09};
+  const GRAIN = {glacier_warden:.03, heartbreaker:.025, bog_troll:.09, bloom_hydra:.05, thunder_roc:.06, solar_lion:.08, heat_djinn:.04, cerberus:.1, scarecrow_king:.1, lantern_wraith:.06, ember_phoenix:.04, yeti_monarch:.09, big_flurry:.04, father_timeout:.05};
   const hash = (x, y) => { let h = x * 374761393 + y * 668265263; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   function finish(d, solid, def){
     const W = RES, lum = new Float32Array(W * W);
@@ -3270,7 +3404,7 @@ A.dr_dragon_egg = P => { P.shadow(48, 90, 22);
   const mix = (a, b, k) => { const A = hexRgb(a), B = hexRgb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
   const hsh = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
   const PARTS = {glacier_warden:['shard', 'snow'], heartbreaker:['heart', 'spark'], bog_troll:['mud', 'spore'], bloom_hydra:['petal', 'leaf'], thunder_roc:['bolt', 'spark'], solar_lion:['ray', 'coin'],
-    heat_djinn:['coin', 'wisp'], cerberus:['ember', 'bone'], scarecrow_king:['straw', 'leaf'], lantern_wraith:['wisp', 'ghost'], ember_phoenix:['feather', 'ember'], yeti_monarch:['snow', 'shard'],
+    heat_djinn:['coin', 'wisp'], cerberus:['ember', 'bone'], scarecrow_king:['straw', 'leaf'], lantern_wraith:['wisp', 'ghost'], ember_phoenix:['feather', 'ember'], yeti_monarch:['snow', 'shard'], big_flurry:['snow', 'shard'], father_timeout:['coin', 'star', 'spark'],
     tier_C:['spark', 'coin'], tier_R:['shard', 'spark', 'coin'], tier_E:['star', 'wisp', 'spark'], tier_L:['coin', 'star', 'ray', 'spark'], tier_V:['coin', 'star', 'ray', 'coin']};
   // the shop's chests, one per rarity (they share the boss chests' drawing)
   const TIERS = {tier_C:{id:'tier_C', theme:{accent:'#c8c8d0', hp:'#6a5238', edge:'#a8a8b4'}}, tier_R:{id:'tier_R', theme:{accent:'#4696ff', hp:'#2a4a8a', edge:'#9cc8ff'}},
@@ -3472,7 +3606,8 @@ A.dr_dragon_egg = P => { P.shadow(48, 90, 22);
     // a still picture of a closed chest, cropped tight (for shop cards)
     chestIcon(id, grand){ const k = id + (grand ? '+' : ''); if (cache[k]) return cache[k]; const o = document.createElement('canvas'); o.width = o.height = 96; chest(o.getContext('2d'), id, 0, {open:0, burst:-1, grand});
       const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const box = id.startsWith("tier_") ? [16, 18, 64, 64] : [18, 26, 60, 60]; x.drawImage(o, ...box, 0, 0, 64, 64); return cache[k] = c.toDataURL(); },
-    list:B.map(b => ({id:b.id, month:b.month, name:b.name, taunt:b.taunt, theme:b.theme})),
+    info:id => B.find(b => b.id === id) || null,
+    list:B.filter(b => b.month).map(b => ({id:b.id, month:b.month, name:b.name, taunt:b.taunt, theme:b.theme})),
     forMonth:m => B.find(b => b.month === m) || B[0],
     enhanceSheet,
     get(id){ const def = B.find(b => b.id === id); if (!def) return null; return cache[id] || (cache[id] = bake(def)); }
@@ -4083,6 +4218,73 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     for (const ev of EVENTS){ const e = EMBLEM[ev.id]; if (!e) continue;
       for (const id of ev.items){ const it = items[id]; if (!it) continue; await stamp(it, e, it.type === 'outfit' ? 'shirt' : it.type === 'cape' ? 'cape' : it.type === 'title' ? 'seal' : 'aura'); } }
   })();
+})();
+
+/* The 1.2 gear: a full set (outfit and cape) for reaching S, SS and SSS, and the things only sold while a winter event
+   is on. The rank sets can't be bought: the app hands them over when you reach the level (REWARDS in the app). */
+(() => {
+  const core = window.TA_SHOP_DATA, packs = window.TA_ITEM_PACKS || []; if (!core) return;
+  const all = () => [...Object.values(core.items), ...packs.flatMap(p => Object.values(p.items || {}))], byId = id => all().find(i => i.id === id), first = t => all().find(i => i.type === t && !i.drop && i.color && i.icon);
+  const items = {}, jobs = [], deco = [], evShop = {'winter-arc':[], 'fresh-start':[]};
+  const outfit = (it, baseId, [shirt, pants, stripe, emb], paint) => { const b = byId(baseId); if (!b) return;
+    const full = {type:'outfit', cur:'c', price:0, icon:b.icon, outfit:{shirt, pants, stripe, emb}, garb:b.id, ...it}; items[full.id] = full;
+    jobs.push([full, b.icon, [[b.outfit.shirt, shirt], [b.outfit.pants, pants], [b.outfit.stripe, stripe], [b.outfit.emb, emb]], false]); deco.push([full, paint || (() => null)]); if (full.event && !full.drop) evShop[full.event].push(full.id); };
+  const tint = (it, type, color, whole) => { const b = first(type); if (!b) return; const full = {type, cur:'c', price:0, icon:b.icon, color, ...it}; items[full.id] = full; jobs.push([full, b.icon, [[b.color, color]], whole]); if (full.event && !full.drop) evShop[full.event].push(full.id); };
+
+  // ---------- painting on a garment: fn gets the spot (x -1..1 across, y 0..1 down, u / v in art pixels from the middle
+  // and the top) and returns [color, , , fixed brightness?] or null; without a fixed one the garment's own shading stays ----------
+  const paintOn = (it, fn) => new Promise(res => { const im = new Image(); im.onload = () => { const W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const D = x.getImageData(0, 0, W, H), d = D.data, k = Math.max(1, Math.round(W / 56)), op = (u, v) => d[(v * W + u) * 4 + 3] > 128;
+    let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) if (op(u, v)){ x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    const cx = (x0 + x1) / 2, src = d.slice(), fix = tidy(it); for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++){ const i = (v * W + u) * 4; if (src[i + 3] < 128) continue; const l = (src[i] * .3 + src[i + 1] * .59 + src[i + 2] * .11) / 255; if (l < .07) continue;
+      const col = fn((u - cx) / ((x1 - x0) / 2), (v - y0) / (y1 - y0), Math.round((u - cx) / k), Math.round((v - y0) / k), src[i], src[i + 1], src[i + 2]) || fix(src[i], src[i + 1], src[i + 2]); if (!col) continue; const m = col[3] || (.72 + l * .5);
+      for (let q = 0; q < 3; q++) d[i + q] = Math.min(255, parseInt(col[0].slice(1 + q * 2, 3 + q * 2), 16) * m); }
+    x.putImageData(D, 0, 0); it.icon = c.toDataURL(); res(); }; im.onerror = () => res(); im.src = it.icon; });
+  // colors the recolor pass missed (the base garment's pink shadows, its old print) follow the new main color
+  const tidy = it => { const O = it.outfit, hue = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return d < 12 ? -1 : ((mx === r ? (g - b) / d : mx === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360; };
+    const hs = [O.shirt, O.pants, O.stripe, O.emb].map(hue).filter(h => h >= 0);
+    return (r, g, b) => { const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (d < 30 || d / mx < .3) return null; const h = ((mx === r ? (g - b) / d : mx === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360;
+      return hs.some(x => Math.min(Math.abs(x - h), 360 - Math.abs(x - h)) < 20) ? null : [O.shirt, 0, 0, Math.min(1.1, .4 + (r * .3 + g * .59 + b * .11) / 255 * 1.1)]; }; };
+  const art = (rows, pal, ox, oy) => (u, v) => { const r = rows[v - oy], ch = r && r[u - ox]; return ch && pal[ch] ? [pal[ch], 0, 0, 1] : null; };
+  const noise = (u, v) => Math.abs(Math.sin(u * 127.1 + v * 311.7) * 43758.5453) % 1;
+
+  // S: ivory and gold, a crown on the chest. SS: deep ice, a crystal, frost climbing the hem. SSS: the night sky itself, gold wings.
+  const crown = art(['g..g..g', 'gg.g.gg', 'gwgwgwg', 'ggggggg', 'drdrdrd', 'ggggggg'], {g:'#f2b91e', w:'#fff2b0', d:'#b87a0c', r:'#e0304a'}, -3, 15);
+  const crystal = art(['...w...', '..wib..', '.wiibb.', 'wwiibbb', '.iiibb.', '.iiibb.', '..ibb..', '..ibb..', '...b...'], {w:'#ffffff', i:'#a8ecff', b:'#3a9ae8'}, -3, 15);
+  const wings = art(['gg...........gg', 'gwg.........gwg', 'gwwg...w...gwwg', '.gwwg.www.gwwg.', '.ggwwgwwwgwwgg.', '..ggwwwpwwwgg..', '...gggwwwggg...', '.....gwwwg.....', '......gwg......', '.......g.......'], {g:'#f2b91e', w:'#fff2b0', p:'#ff7af0'}, -7, 15);
+  const star = (u, v) => { const h = noise(u, v); return h > .965 ? ['#ffffff', 0, 0, 1] : h > .935 ? ['#c8a0ff', 0, 0, 1] : null; };
+  const RANK = 'A rank reward. It can\'t be bought.';
+  outfit({id:'rk_s_outfit', name:"Legend's Regalia", r:'L', desc:`Ivory and gold, for reaching S-Rank. ${RANK}`, drop:true, bossName:'S-Rank reward'}, 'of_track_warmup', ['#f6f0e0', '#e8dcc0', '#f2b91e', '#f2b91e'],
+    (x, y, u, v) => crown(u, v) || (y > .93 ? ['#f2b91e'] : null));
+  outfit({id:'rk_ss_outfit', name:'Mythic Frostguard', r:'L', desc:`Cut from glacier ice, for reaching SS-Rank. ${RANK}`, drop:true, bossName:'SS-Rank reward'}, 'of_pixel_hoodie', ['#1c4f8c', '#123058', '#8fe4ff', '#1c4f8c'],
+    (x, y, u, v) => { const z = Math.abs(((u + 40) % 8) - 4) * .035; return crystal(u, v) || (y > .95 - z ? ['#d8f8ff'] : y > .9 - z ? ['#5ac0f4'] : null); });
+  outfit({id:'rk_sss_outfit', name:'Ascended Starcloak', r:'L', desc:`Woven from the night sky, for reaching SSS-Rank. ${RANK}`, drop:true, bossName:'SSS-Rank reward'}, 'of_pixel_hoodie', ['#3a1a78', '#1a0e38', '#f2b91e', '#3a1a78'],
+    (x, y, u, v) => wings(u, v) || (y > .93 ? ['#f2b91e'] : y > .25 || Math.abs(x) > .5 ? star(u, v) : null));
+  tint({id:'rk_s_cape', name:"Legend's Mantle", r:'L', desc:`The gold of S-Rank. ${RANK}`, drop:true, bossName:'S-Rank reward'}, 'cape', '#e8b02a', true);
+  tint({id:'rk_ss_cape', name:'Glacier Mantle', r:'L', desc:`The ice blue of SS-Rank. ${RANK}`, drop:true, bossName:'SS-Rank reward'}, 'cape', '#5ac8f8', true);
+  tint({id:'rk_sss_cape', name:'Nebula Mantle', r:'L', desc:`The violet of SSS-Rank. ${RANK}`, drop:true, bossName:'SSS-Rank reward'}, 'cape', '#8a3af0', true);
+
+  // ---------- sold only while the event is on ----------
+  // knitted bands of dots and zigzags for the sweater
+  const knit = (x, y, u, v) => { const r = v % 11, c = ((u % 8) + 8) % 8; if (v < 12) return null; if (r === 0) return c % 2 ? ['#ffffff'] : null; if (r === 3 + Math.abs(c - 4)) return ['#ffffff']; if (r === 9 && c % 4 === 0) return ['#ffd23f']; return null; };
+  const mug = art(['..s..s...', '.s..s....', 'wwwwwww..', 'wbwbwbwg.', 'ggggggg.g', 'ggggggggg', 'ggggggg..', '.ggggg...'], {s:'#f4e4d0', w:'#ffffff', b:'#e0c0a0', g:'#e0405a'}, -4, 15);
+  const one = art(['....bbbb....', '...baaab....', '..baaaab....', '.baaaaab....', '.baabaab....', '..bbbaab....', '....baab....', '....baab....', '....baab....', '....baab....', '....baab....', '....baab....', '..bbbaabbb..', '..baaaaaab..', '..baaaaaab..', '..bbbbbbbb..'], {a:'#ff5a3a', b:'#2a2444'}, -6, 17);
+  outfit({id:'ev_winter_sweater', name:'Fireside Sweater', r:'R', price:520, desc:'Warm, loud and proud of it.', event:'winter-arc'}, 'of_pixel_hoodie', ['#b8243a', '#24382e', '#2f7a4a', '#b8243a'], knit);
+  outfit({id:'ev_winter_cocoa', name:'Hot Cocoa Hoodie', r:'C', price:360, desc:'Comes with imaginary marshmallows.', event:'winter-arc'}, 'of_pixel_hoodie', ['#7a4a30', '#3a241c', '#f4e4d0', '#7a4a30'], (x, y, u, v) => mug(u, v));
+  tint({id:'ev_winter_dye', name:'Icicle Dye', r:'R', price:420, desc:'Hair the color of deep ice.', event:'winter-arc'}, 'hair', '#7ad4ff', false);
+  outfit({id:'ev_newyear_jacket', name:'Confetti Jacket', r:'R', price:540, desc:'The party comes built in.', event:'fresh-start'}, 'of_track_warmup', ['#2a1a5a', '#15102e', '#ffd23f', '#ffffff'],
+    (x, y, u, v) => { const h = noise(u + 9, v + 4); return v > 10 && h > .955 ? [['#ffd23f', '#ff5a8a', '#4cc3ff', '#3ddc97'][Math.floor(h * 1000) % 4], 0, 0, 1] : null; });
+  outfit({id:'ev_newyear_tee', name:'Day One Tee', r:'C', price:340, desc:'Not "one day". Day one.', event:'fresh-start'}, 'of_arcade_tee', ['#f6f4ff', '#2a2444', '#ff5a3a', '#ff5a3a'], (x, y, u, v, r, g, b) => one(u, v) || (Math.abs(x) < .5 && r - b > 40 ? ['#f6f4ff', 0, 0, .94] : null));
+  tint({id:'ev_newyear_dye', name:'Sparkler Dye', r:'R', price:420, desc:'Sparkling gold hair for the new year.', event:'fresh-start'}, 'hair', '#f4d890', false);
+  for (const p of window.TA_EVENT_PETS || []){ items[p.id] = p; if (!p.drop) evShop[p.event].push(p.id); }
+
+  (window.TA_ITEM_PACKS = window.TA_ITEM_PACKS || []).push({id:'pack-12', name:'Rank Sets and Winter Gear', items});
+  // what each event sells, and the boss that shows up for it
+  const FOE = {'winter-arc':['big_flurry', 'ev_pet_snowling'], 'fresh-start':['father_timeout', 'ev_pet_ticktock']};
+  for (const ev of window.TA_EVENTS || []){ if (evShop[ev.id]) ev.shop = evShop[ev.id]; if (FOE[ev.id]) [ev.boss, ev.bossPet] = FOE[ev.id]; }
+  window.TA_PACK12 = Object.keys(items);
+  const before = window.TA_EVENTS_READY;
+  window.TA_EVENTS_READY = (async () => { await before; if (window.TA_RECOLOR) for (const j of jobs) await window.TA_RECOLOR(j); for (const [it, fn] of deco) await paintOn(it, fn); })();
 })();
 
 </script>
@@ -5014,7 +5216,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
   def('Rival Itsuki', '#e04fc0', function (c) {
     bust(c, {
       acc: '#e04fc0', skin: '#e8bc98', hair: '#24202e', build: 'lean', head: 'm',
-      face: { eyes: 'half', iris: '#8e88b4', brows: 'flat', browTone: 0, mouth: 'none' },
+      face: { eyes: 'sharp', iris: '#8a5fd0', brows: 'hero', browTone: 0, mouth: 'none', small: true },
       backHair: [sym([[0, 3], [10, 4], [16, 10], [17.6, 18], [17.8, 30], [15.4, 37], [10, 40.6], [0, 41.4]])],
       cloth: function (c, b) {
         var sg = ramp('#26222e'), mg = ramp('#e04fc0'), sk = c.sk, w = ramp('#f2eee8');
@@ -5050,15 +5252,14 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
         var mc = mix(sk[1], [110, 30, 50], 0.3);
         for (var x = 29; x <= 33; x++) c.put(x, 36, mc, 0, 4);
         c.put(30, 37, sk, 4, 4); c.put(31, 37, sk, 4, 4); c.put(32, 37, sk, 4, 4);
-        // under-eye shadow: he doesn't sleep much
-        c.put(23, 30, sk, 2, 4); c.put(24, 30, sk, 2, 4); c.put(38, 30, sk, 2, 4); c.put(39, 30, sk, 2, 4);
+        c.put(34, 35, mc, 0, 4);   // one corner up: he already knows your numbers
       },
       locks: [
         { s: [[0, 3.4], [6, 3.7], [10.6, 5.2], [13.8, 8.4], [15.4, 12.8], [15.8, 18], [15.6, 22], [14.4, 22], [13.6, 18], [12, 14.8], [8, 13], [0, 12.8]] },
         // curtain bangs from a centre part, a thin strand falling between the eyes
-        Q(30, 5, 18.6, 24, 8, 2.6, 1.2), Q(27, 7, 21.4, 27, 5, 1.4, 1),
-        Q(33, 5, 44.6, 24, 8, -2.6, 1.2), Q(36, 7, 42, 27, 5, -1.4, 1),
-        Q(31, 7, 29.4, 26, 2.8, 0.8, 1),
+        Q(30, 5, 17.4, 22, 8, 3, 1.2), Q(27, 7, 20.6, 20.5, 5, 1.6, 1),
+        Q(33, 5, 45.8, 22, 8, -3, 1.2), Q(36, 7, 42.8, 20.5, 5, -1.6, 1),
+        Q(31, 7, 29.8, 21.5, 2.6, 0.8, 1),
         // his left side falls over the ear to the jaw; his right is tucked back behind the ear
         Q(45.6, 12, 47.4, 35, 5, -0.8, 1.6),
         Q(17.6, 11, 14.6, 23, 4.6, 1.2, 2.4)
@@ -7568,15 +7769,8 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     var lr = rng(37), run3 = T / FR * 96;
     for (i = 0; i < 22; i++) { var lx = lr() * 96, ly = lr() * 7, rr = 3 + lr() * 5, lc = lr() < 0.5 ? [40, 56, 44] : [70, 80, 56]; for (var rep2 = 0; rep2 < 3; rep2++) { var cx = lx + rep2 * 96 - wrap(run3, 96) - 8; if (cx < -10 || cx > W + 10) continue; b.ell(cx, ly, rr, rr * 0.7, lc); b.ell(cx - 1, ly + rr * 0.4, rr * 0.5, rr * 0.3, [255, 170, 110], 0.3); } }
     // the runner, mid-stride, two strides a loop
-    var phi = TAU * 2 * T / FR, hx = 64, hy = 48 - Math.round(Math.abs(Math.sin(phi)) * 1.4), sil = [40, 26, 44], sil2 = [64, 42, 62], rim = [255, 196, 120];
-    var leg = function (p, c) { var th1 = 0.75 * Math.sin(p), bend = 0.25 + 1.15 * Math.max(0, Math.cos(p)), kx = hx + 6.5 * Math.sin(th1), ky = hy + 6.5 * Math.cos(th1), fx2 = kx + 6.5 * Math.sin(th1 - bend), fy2 = ky + 6.5 * Math.cos(th1 - bend); b.line(hx, hy, kx, ky, c); b.line(hx + 1, hy, kx + 1, ky, c); b.line(kx, ky, fx2, fy2, c); b.line(fx2, fy2, fx2 + 2 * Math.cos(th1 - bend), fy2 - 2 * Math.sin(th1 - bend) * 0, c); };
-    var arm = function (p, c) { var a = -0.8 * Math.sin(p), sx2 = hx + 3, sy2 = hy - 9, ex = sx2 + 4.5 * Math.sin(a), ey = sy2 + 4.5 * Math.cos(a); b.line(sx2, sy2, ex, ey, c); b.line(ex, ey, ex + 4 * Math.sin(a + 1.7), ey + 4 * Math.cos(a + 1.7), c); };
-    b.ell(hx + 1, 62, 6, 1, [90, 60, 70], 0.6);
-    leg(phi + Math.PI, sil2); arm(phi, sil2);
-    b.poly([[hx - 1, hy + 1], [hx + 2, hy + 1], [hx + 5, hy - 10], [hx + 1, hy - 10]], sil);
-    b.ell(hx + 4, hy - 13, 2.4, 2.5, sil); b.set(hx + 6, hy - 13, rim); b.set(hx + 5, hy - 15, rim); b.set(hx + 6, hy - 14, rim); b.line(hx + 2, hy - 14, hx + 5, hy - 15, [230, 70, 80]); b.set(hx + 1, hy - 13, [230, 70, 80]);   // headband
-    leg(phi, sil); arm(phi + Math.PI, sil);
-    b.line(hx + 5, hy - 10, hx + 3, hy - 4, rim); b.line(hx + 3, hy - 4, hx + 2, hy - 1, mix(rim, sil, 0.4));
+    b.ell(66, 62, 10, 1.2, [90, 60, 70], 0.6);
+    runner(b, 64, 43.5, 1.36, 1, 0.14, [70, 40, 70], null, [255, 206, 130], [240, 70, 80], { ak: 0.26 });
     DECO.run(b);
     vignette(b, 0.25);
   }
@@ -7922,17 +8116,82 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
   }
 
   // a side-on runner, two strides a loop; dir 1 faces right, -1 left; lean tilts the body forward
-  function runner(b, hx, hy0, sc, dir, lean, sil, sil2, rim, band) {
-    var phi = TAU * 2 * T / FR, hy = hy0 - Math.round(Math.abs(Math.sin(phi)) * 1.4 * sc), X = function (v) { return hx + v * dir * sc; }, Y = function (v) { return hy + v * sc; };
-    var leg = function (p, c) { var t1 = 0.75 * Math.sin(p) + lean * 0.4, bend = 0.25 + 1.15 * Math.max(0, Math.cos(p)), kx = 6.5 * Math.sin(t1), ky = 6.5 * Math.cos(t1), fx = kx + 6.5 * Math.sin(t1 - bend), fy = ky + 6.5 * Math.cos(t1 - bend); b.line(X(0), Y(0), X(kx), Y(ky), c); b.line(X(0) + 1, Y(0), X(kx) + 1, Y(ky), c); b.line(X(kx), Y(ky), X(fx), Y(fy), c); };
-    var arm = function (p, c) { var a = -0.8 * Math.sin(p) + lean * 0.3, sx = 3 + lean * 3, sy = -9, ex = sx + 4.5 * Math.sin(a), ey = sy + 4.5 * Math.cos(a); b.line(X(sx), Y(sy), X(ex), Y(ey), c); b.line(X(ex), Y(ey), X(ex + 4 * Math.sin(a + 1.7)), Y(ey + 4 * Math.cos(a + 1.7)), c); };
-    leg(phi + Math.PI, sil2); arm(phi, sil2);
-    var shx = 5 + lean * 4, shy = -10 + lean * 1;
-    b.poly([[X(-1), Y(1)], [X(2), Y(1)], [X(shx), Y(shy)], [X(shx - 4), Y(shy)]], sil);
-    b.ell(X(shx - 1), Y(shy - 3), 2.4 * sc, 2.5 * sc, sil); b.set(X(shx + 1), Y(shy - 3), rim); b.set(X(shx), Y(shy - 5), rim);
-    if (band) { b.line(X(shx - 3), Y(shy - 4), X(shx), Y(shy - 5), band); }
-    leg(phi, sil); arm(phi + Math.PI, sil);
-    b.line(X(shx), Y(shy), X(3), Y(-4), rim);
+  // ---- people in the scenes: jointed bodies with real limbs, drawn on their own layer so the light can rim their outline
+  function Lay(lx) { this.c = new Array(W * H); this.lx = lx || 1; }
+  Lay.prototype.put = function (x, y, c) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < W && y < H) this.c[y * W + x] = c; };
+  // a tapered limb from joint to joint, lit on the side the light comes from
+  Lay.prototype.cap = function (x0, y0, x1, y1, r0, r1, rp) {
+    var R = Math.max(r0, r1) + 1, dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
+    for (var y = Math.floor(Math.min(y0, y1) - R); y <= Math.max(y0, y1) + R; y++) for (var x = Math.floor(Math.min(x0, x1) - R); x <= Math.max(x0, x1) + R; x++) {
+      var px = x + 0.5, py = y + 0.5, u = clamp(((px - x0) * dx + (py - y0) * dy) / L2, 0, 1), ax = x0 + dx * u, ay = y0 + dy * u, r = lerp(r0, r1, u), d = Math.hypot(px - ax, py - ay);
+      if (d <= r) { var v = ((px - ax) * this.lx - (py - ay) * 0.5) / r; this.put(x, y, rp[v > 0.45 ? 3 : v < -0.4 ? 1 : 2]); }
+    }
+  };
+  Lay.prototype.poly = function (pts, rp) {
+    var b = this, xs = pts.map(function (p) { return p[0]; }), lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs), proxy = { paint: function (x, y) { var v = (x + 0.5 - (lo + hi) / 2) / ((hi - lo) / 2) * b.lx; b.put(x, y, rp[v > 0.5 ? 3 : v < -0.45 ? 1 : 2]); } };
+    BP.poly.call(proxy, pts);
+  };
+  Lay.prototype.onto = function (b, rim, k, amb, ak) {
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var c = this.c[y * W + x]; if (!c) continue; if (amb) c = mix(c, amb, ak);
+      var at = function (L, xx, yy) { return xx < 0 || yy < 0 || xx >= W || yy >= H ? 1 : L.c[yy * W + xx]; };
+      if (!at(this, x + this.lx, y)) c = mix(c, rim, k); else if (!at(this, x, y - 1)) c = mix(c, rim, k * 0.6); else if (!at(this, x - this.lx, y)) c = mix(c, [16, 12, 26], 0.4);
+      b.set(x, y, c);
+    }
+  };
+  function joint(ax, ay, tx, ty, l1, l2, s) {   // where the knee or elbow sits between two points
+    var dx = tx - ax, dy = ty - ay, d = clamp(Math.hypot(dx, dy), 0.01, l1 + l2 - 0.01), a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), ux = dx / Math.hypot(dx, dy || 0.001), uy = dy / Math.hypot(dx || 0.001, dy);
+    return [ax + ux * a - uy * h * s, ay + uy * a + ux * h * s];
+  }
+  // o: x, y (the ground under the feet), k (1 = 36 px tall), dir, view side | front | back, feet / hands [[dx, dy], [dx, dy]] (far or left first),
+  //    lean, hip (drop), colours, rim / rk, lx (light side), amb / ak (the air's tint), band, bun, long, pack, after(L, at)
+  function person(b, o) {
+    var k = o.k || 1, d = o.dir || 1, sd = (o.view || 'side') === 'side', back = o.view === 'back', L = new Lay(o.lx || 1), X = function (v) { return o.x + v * k * (sd ? d : 1); }, Y = function (v) { return o.y + v * k; };
+    var sk = ramp(o.skin || [226, 168, 128]), hr = ramp(o.hair || [52, 40, 52]), sh = ramp(o.shirt || [200, 70, 70]), pn = ramp(o.pants || [56, 56, 84]), so = ramp(o.shoe || [220, 220, 228]);
+    var hy = -15.6 + (o.hip || 0), ln = o.lean || 0, sy = hy - 10.4, hx = sd ? [0, 0] : [-1.9, 1.9], sx = sd ? [ln - 0.6, ln + 0.6] : [ln - 4, ln + 4];
+    var feet = o.feet || [[hx[0], 0], [hx[1], 0]], hands = o.hands || [[sx[0] - (sd ? -1 : 1), hy + 1], [sx[1] + 1, hy + 1]];
+    var leg = function (i) {
+      var f0 = feet[i], kn = joint(hx[i], hy, f0[0], f0[1] - 1.6, 7.4, 7.4, sd ? -1 : i ? -0.6 : 0.6), shin = o.shorts ? sk : pn;
+      L.cap(X(hx[i]), Y(hy), X(kn[0]), Y(kn[1]), 2.5 * k, 1.8 * k, pn); L.cap(X(kn[0]), Y(kn[1]), X(f0[0]), Y(f0[1] - 1.8), 1.7 * k, 1.15 * k, shin);
+      L.cap(X(f0[0] - 0.4), Y(f0[1] - 1), X(f0[0] + (sd ? 2.2 : i ? 0.9 : -0.9)), Y(f0[1] - 0.8 + (o.toe ? o.toe[i] : 0)), 1.3 * k, 1.1 * k, so);
+    };
+    var arm = function (i) {
+      var h0 = hands[i], el = joint(sx[i], sy + 1.2, h0[0], h0[1], 5.4, 5.2, sd ? 1 : i ? -1 : 1);
+      L.cap(X(sx[i]), Y(sy + 1.2), X(el[0]), Y(el[1]), 1.9 * k, 1.5 * k, o.sleeveless ? sk : sh); L.cap(X(el[0]), Y(el[1]), X(h0[0]), Y(h0[1]), 1.4 * k, 1.1 * k, o.sleeve ? sh : sk);
+      L.cap(X(h0[0]), Y(h0[1]), X(h0[0]), Y(h0[1] + 0.2), 1.35 * k, 1.35 * k, sk);
+    };
+    if (sd) arm(0);
+    if (o.robe) { var rw = sd ? 3.6 : 4.8; leg(0); leg(1); L.poly([[X(-rw * 0.7), Y(hy - 1)], [X(rw * 0.7), Y(hy - 1)], [X(rw), Y(-3)], [X(-rw), Y(-3)]], sh); } else { leg(0); leg(1); }
+    var sw = sd ? 2.9 : 4.6, ww = sd ? 2.3 : 3;
+    L.poly([[X(ln - sw), Y(sy + 0.6)], [X(ln - sw * 0.6), Y(sy - 0.8)], [X(ln + sw * 0.6), Y(sy - 0.8)], [X(ln + sw), Y(sy + 0.6)], [X(ln * 0.5 + sw * 0.86), Y(sy + 5)], [X(ww), Y(hy + 1)], [X(-ww), Y(hy + 1)], [X(ln * 0.5 - sw * 0.86), Y(sy + 5)]], sh);
+    if (o.belt) for (var bx = -ww; bx <= ww; bx += 0.4) { L.put(X(bx), Y(hy - 0.4), o.belt); L.put(X(bx), Y(hy - 1.2), o.belt); }
+    if (o.stripe) for (var by = sy; by < hy; by += 0.5) L.put(X(ln * 0.5 + (sd ? -0.4 : sw * 0.7)), Y(by), o.stripe);
+    if (o.pack) L.cap(X(sd ? ln - 3.8 : ln), Y(sy + 2.6), X(sd ? -3.2 : 0), Y(hy - 1.6), (sd ? 2.5 : 3.6) * k, (sd ? 2.7 : 3.8) * k, ramp(o.pack));
+    // neck and head
+    var cx = ln + (sd ? 0.9 + ln * 0.12 : 0), cy = sy - 5, r = 3.9; L.cap(X(ln), Y(sy), X(cx), Y(cy + 2), 1.3 * k, 1.3 * k, sk);
+    if (o.long) L.cap(X(cx - (sd ? 1.8 : 0)), Y(cy), X(cx - (sd ? 2.4 : 0)), Y(cy + 7), (sd ? 2.2 : 3.9) * k, (sd ? 1.4 : 3) * k, hr);
+    for (var yy = Math.floor(Y(cy - r - 1)); yy <= Y(cy + r + 1); yy++) for (var xx = Math.floor(X(cx) - (r + 1) * k); xx <= X(cx) + (r + 1) * k; xx++) {
+      var ux = (xx + 0.5 - X(cx)) / k * (sd ? d : 1), uy = (yy + 0.5 - Y(cy)) / k, e = ux * ux / (r * r * 0.86) + uy * uy / (r * r * 1.06), v = ux * (sd ? d : 1) * L.lx - uy * 0.6;
+      var isH = back ? uy < 2.5 : sd ? (uy < -1.3 + (ux > 1.5 ? -0.5 : 0) || ux < -1.1 - (uy > 1.4 ? 1.6 : 0)) : (uy < -1.2 - (Math.abs(ux) < 1 ? 0.6 : 0) || Math.abs(ux) > 3);
+      if (e <= 1) L.put(xx, yy, isH ? hr[v > 2 ? 3 : v < -1.6 ? 1 : 2] : sk[v > 1.2 ? 3 : v < -1.6 ? 1 : 2]);
+    }
+    if (!o.bun && !o.flat) [[-2.6, -3.6], [-0.8, -4.7], [1.2, -4.4], [2.8, -3.4], [-3.7, -2]].forEach(function (p) { L.cap(X(cx + p[0] * 0.8), Y(cy + p[1] * 0.75), X(cx + p[0] * 1.15 - (sd ? 0.6 : 0)), Y(cy + p[1] * 1.12), 1.15 * k, 0.6 * k, hr); });
+    if (o.bun) L.cap(X(cx - (sd ? 2.6 : 0)), Y(cy - 4.6), X(cx - (sd ? 2.6 : 0)), Y(cy - 4.4), 1.9 * k, 1.9 * k, hr);
+    if (sd && !o.noface) { L.put(X(cx + 1.8), Y(cy + 0.2), [40, 24, 36]); L.put(X(cx + 1.8), Y(cy - 0.5), [40, 24, 36]); if (k > 0.9) L.put(X(cx + 3.6), Y(cy + 0.9), sk[3]); L.put(X(cx - 0.6), Y(cy + 0.7), sk[1]); }
+    else if (!back && !o.noface) [-1.5, 1.4].forEach(function (q) { L.put(X(cx + q), Y(cy + 0.4), [40, 24, 36]); L.put(X(cx + q), Y(cy - 0.3), [40, 24, 36]); });
+    if (o.band) { for (var q = -3.5; q <= 3.5; q += 0.4) L.put(X(cx + q), Y(cy - 1.6 + (sd ? -q * 0.08 : 0)), o.band); var fl = wave(0.1, 1); [1, 2, 3, 4].forEach(function (n) { L.put(X(cx - 3.4 - n * 0.9), Y(cy - 1.2 + n * 0.45 + fl * n * 0.22), o.band); if (n < 4) L.put(X(cx - 3.2 - n * 0.8), Y(cy - 0.2 + n * 0.8 - fl * n * 0.15), o.band); }); }
+    if (o.mid) o.mid(L, X, Y);
+    if (sd) arm(1); else { arm(0); arm(1); }
+    if (o.after) o.after(L, X, Y);
+    L.onto(b, o.rim || [255, 240, 220], o.rk == null ? 0.6 : o.rk, o.amb, o.ak || 0);
+  }
+  // a runner mid-stride, two strides a loop; hy0 is the hip height over a 13-unit leg
+  function runner(b, hx, hy0, sc, dir, lean, sil, sil2, rim, band, o) {
+    var phi = TAU * 2 * T / FR, k = sc * 0.86, gy = hy0 + 13 * sc, up = Math.abs(Math.sin(phi)) * 1.6;
+    var ft = function (p) { var t1 = 0.8 * Math.sin(p) + 0.12, bd = 0.25 + 1.25 * Math.max(0, Math.cos(p)); return [7.4 * Math.sin(t1) + 7.4 * Math.sin(t1 - bd), -15.6 + 1.4 + 7.4 * Math.cos(t1) + 7.4 * Math.cos(t1 - bd)]; };
+    var hd = function (p) { var a = -0.85 * Math.sin(p) + lean * 0.3; return [3 + lean * 6 + 5.4 * Math.sin(a) + 5 * Math.sin(a + 1.6), -24.6 + 5.4 * Math.cos(a) + 5 * Math.cos(a + 1.6)]; };
+    var p = { x: hx, y: gy - up * k, k: k, dir: dir, lean: 1.6 + lean * 6, feet: [ft(phi + Math.PI), ft(phi)], hands: [hd(phi), hd(phi + Math.PI)], shorts: true, sleeveless: true, shirt: [214, 74, 66], pants: [44, 44, 74], hair: [44, 34, 46], band: band, rim: rim, rk: 0.7, lx: dir, amb: sil, ak: 0.34 };
+    for (var q in o || {}) p[q] = o[q]; person(b, p);
   }
 
   // ---------- the hilltop above the town at sunset ----------
@@ -7959,8 +8218,8 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     [[tx - 7, ty - 18, 7, 4], [tx + 6, ty - 19, 8, 4.5], [tx, ty - 22, 9, 5], [tx - 2, ty - 16, 6, 3]].forEach(function (c, k) { b.ell(c[0] + sw * (1 + k * 0.2), c[1], c[2], c[3], [70, 70, 50]); b.ell(c[0] + sw - c[2] * 0.3, c[1] - c[3] * 0.4, c[2] * 0.6, c[3] * 0.5, [150, 120, 70]); });
     var lv = rng(15); for (i = 0; i < 8; i++) { var p = wrap(T / FR + lv(), 1), lx = tx + 6 + p * 40 + lv() * 10, ly = ty - 16 + p * 20 + wave(lv(), 2); b.blend(Math.round(lx), Math.round(ly), [200, 150, 70], Math.sin(Math.PI * p)); }
     // the sprinter charging up the slope toward the crest
-    var rx = 118, ry = Math.round(top(118)) - 12;
-    runner(b, rx, ry, 0.95, -1, 0.22, [40, 26, 40], [64, 42, 60], [255, 200, 130], [230, 70, 80]);
+    var rx = 116, ry = Math.round(top(116)) - 15;
+    runner(b, rx, ry, 1.24, -1, 0.3, [80, 40, 60], null, [255, 214, 140], [240, 70, 80], { shirt: [70, 96, 170], pants: [40, 36, 60] });
     for (i = 0; i < 4; i++) { var dp = wrap(T / FR * 2 + i / 4, 1); b.blend(Math.round(rx + 4 + dp * 8), Math.round(top(rx + 4 + dp * 8)) - 1 - Math.round(dp * 2), [200, 170, 120], 0.6 * (1 - dp)); }
     DECO.hill(b);
     vignette(b, 0.3);
@@ -8002,11 +8261,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     // the one hopping between two stones and back, a drill
     var hp = wrap(T / FR * 2, 1), from = hp < 1 && Math.floor(T / FR * 2) % 2 === 0, k0 = from ? 2 : 3, k1 = from ? 3 : 2, sx = lerp(stones[k0][0], stones[k1][0], hp), sy = lerp(stones[k0][1], stones[k1][1], hp) - Math.sin(Math.PI * hp) * 8, dir = k1 > k0 ? 1 : -1;
     var sil = [40, 34, 40], rim = [255, 250, 220], tuck = Math.sin(Math.PI * hp);
-    b.ell(sx + 0.5, sy - 16, 2.3, 2.4, sil); b.set(Math.round(sx + dir * 2), Math.round(sy - 17), rim);
-    b.poly([[sx - 2, sy - 13], [sx + 3, sy - 13], [sx + 2, sy - 7], [sx - 1, sy - 7]], [200, 70, 60]);
-    b.line(sx, sy - 7, sx - dir * tuck * 3, sy - 3 - tuck, sil); b.line(sx - dir * tuck * 3, sy - 3 - tuck, sx - dir, sy, sil);
-    b.line(sx + 1, sy - 7, sx + 1 + dir * tuck * 3, sy - 3 - tuck, sil); b.line(sx + 1 + dir * tuck * 3, sy - 3 - tuck, sx + 1 + dir, sy, sil);
-    b.line(sx - 1, sy - 12, sx - 4, sy - 9 - tuck * 4, sil); b.line(sx + 2, sy - 12, sx + 5, sy - 9 - tuck * 4, sil);
+    person(b, { x: sx + 0.5, y: sy + 0.5, k: 0.86, dir: dir, hip: tuck * -1, lean: 1.4, feet: [[-1.6 - tuck * 3.4, -tuck * 6], [1.8 + tuck * 5.5, -tuck * 5.5]], hands: [[-5 - tuck * 2, -20 - tuck * 6], [6 + tuck * 3, -21 - tuck * 7]], shorts: true, shirt: [214, 74, 62], pants: [52, 56, 86], rim: rim, lx: 1, amb: [90, 130, 150], ak: 0.14 });
     if (hp < 0.12 || hp > 0.88) for (var q2 = -2; q2 <= 2; q2++) b.blend(Math.round(sx + q2 * 2), Math.round(sy + 1), [255, 255, 255], 0.5);
     // dragonflies darting
     [[40, 34, 0], [118, 40, 0.5]].forEach(function (d) { var a = TAU * (T / FR + d[2]), dx = Math.round(d[0] + Math.cos(a) * 10), dy = Math.round(d[1] + Math.sin(a * 3) * 2); b.line(dx - 2, dy, dx + 2, dy, [60, 160, 200]); b.set(dx + 2, dy, [120, 220, 255]); var wg = T % 2 ? [220, 240, 255] : [170, 200, 230]; b.blend(dx - 1, dy - 1, wg, 0.8); b.blend(dx + 1, dy - 1, wg, 0.8); b.blend(dx - 1, dy + 1, wg, 0.5); b.blend(dx + 1, dy + 1, wg, 0.5); });
@@ -8189,15 +8444,10 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     b.blend(x, y, col, a); b.blend(x - 1, y - (up ? 1 : 0), col, a); b.blend(x + 1, y - (up ? 1 : 0), col, a); b.blend(x - 2, y + (up ? -1 : 1), col, a); b.blend(x + 2, y + (up ? -1 : 1), col, a);
   }
   // a small standing figure, feet at (x, y), about 17px tall; o: sil, shirt, rim, rs (rim side 1|-1), la/ra arm tips relative to the feet, st stride, hair
+  // someone standing or walking; hand offsets are in the old 19 px figure's units, o.k sizes it
   function figure(b, x, y, o) {
-    var s = o.sil, sh = o.shirt || s, rm = o.rim, d = o.rs || 1, la = o.la || [-3, -7], ra = o.ra || [3, -7], st = o.st || 0;
-    b.line(x - 1, y - 7, x - 1 - st, y, s); b.line(x + 1, y - 7, x + 1 + st, y, s); b.set(x - 2 - st, y, s); b.set(x + 2 + st, y, s);
-    b.rect(x - 2, y - 8, 5, 2, s);
-    b.poly([[x - 3, y - 14], [x + 4, y - 14], [x + 3, y - 8], [x - 2, y - 8]], sh);
-    b.line(x - 3, y - 13, x + la[0], y + la[1], s); b.line(x + 3, y - 13, x + ra[0], y + ra[1], s);
-    b.ell(x + 0.5, y - 16.5, 2.2, 2.4, s);
-    if (o.hair) { b.line(x - 1, y - 19, x + 2, y - 19, o.hair); b.set(x - 2, y - 18, o.hair); }
-    if (rm) { b.line(x + (d > 0 ? 4 : -3), y - 14, x + (d > 0 ? 3 : -2), y - 9, rm, 0.75); b.set(x + (d > 0 ? 2 : -1), y - 18, rm); b.set(x + (d > 0 ? 3 : -2), y - 17, rm); b.line(x + (d > 0 ? 2 + st : -1 - st), y - 6, x + (d > 0 ? 2 + st : -1 - st), y - 1, rm, 0.5); }
+    var k = o.k || 0.8, u = 36 / 19, la = o.la || [-3, -7], ra = o.ra || [3, -7], st = o.st || 0, p = { x: x + 0.5, y: y, k: k, view: o.view || 'back', feet: [[-2 - st, st > 0 ? -1.2 : 0], [2 + st, st < 0 ? -1.2 : 0]], hands: [[la[0] * u * 0.9, la[1] * u], [ra[0] * u * 0.9, ra[1] * u]], shirt: o.shirt, pants: o.pants || mix(o.sil, [80, 80, 130], 0.35), hair: o.hair, rim: o.rim, rk: 0.65, lx: o.rs || 1, amb: o.sil, ak: o.ak == null ? 0.25 : o.ak };
+    for (var q in o.p || {}) p[q] = o.p[q]; person(b, p);
   }
   // falling flakes or petals: each drifts down one wrap height per loop with a sideways sway
   function flakes(b, seed, n, col, a, o) {
@@ -8260,7 +8510,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     for (x = 4; x < 78; x += 6) { var fy = Math.round(lerp(59, 56, x / 78)) + ((x / 6) & 1 ? 1 : -1) * 0; var fade = x < 30 ? 0.5 : 0.85; b.blend(x, fy + ((x / 6) & 1), [150, 100, 90], fade); b.blend(x + 1, fy + ((x / 6) & 1), [150, 100, 90], fade * 0.7); b.blend(x, fy + ((x / 6) & 1) - 1, [236, 200, 180], fade * 0.4); }
     // the sprinter, reflected in the wet sand
     var rx = 88, ry = 44;
-    runner(b, rx, ry, 1, 1, 0.3, [40, 26, 46], [70, 44, 66], [255, 210, 150], [230, 70, 80]);
+    runner(b, rx, 41, 1.32, -1, 0.24, [90, 50, 80], null, [255, 222, 160], [255, 220, 90], { shirt: [240, 236, 226], pants: [200, 64, 64], lx: -1 });
     b.reflect(56.5, 57, 59, rx - 10, rx + 12, 0.2, null, [0.8, 0.7, 0.8], 3);
     for (i = 0; i < 6; i++) { var kp = wrap(T / FR * 2 + i / 6, 1); b.blend(Math.round(rx - 4 - kp * 10), Math.round(56 - Math.sin(Math.PI * kp) * 4), [240, 210, 170], 0.7 * (1 - kp)); }
     // gulls wheeling, one on the sand
@@ -8303,11 +8553,14 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     b.rect(136, 56, 5, 4, [120, 120, 140]); b.rect(135, 54, 7, 2, [100, 100, 120]); b.line(135, 53, 141, 53, [244, 246, 255]); b.rect(137, 57, 3, 2, [255, 200, 120]); b.glow(138, 58, 7, [255, 190, 110], 0.25 + 0.05 * wave(0.3));
     // the one hauling a log up the pass, breath clouding
     var fx = 78, fy = 63, st = wave(0) > 0 ? 1 : -1, bob = Math.abs(wave(0)) > 0.7 ? 1 : 0, sil = [40, 36, 60], rim = [255, 226, 200], lg = ramp([140, 96, 64]);
-    figure(b, fx, fy, { sil: sil, shirt: [60, 70, 120], rim: rim, rs: 1, st: st, la: [-5, -17 + bob], ra: [5, -17 + bob] });
-    b.rect(fx - 9, fy - 18 + bob, 20, 3, lg[2]); b.line(fx - 9, fy - 18 + bob, fx + 10, fy - 18 + bob, [244, 246, 255]); b.line(fx - 9, fy - 16 + bob, fx + 10, fy - 16 + bob, lg[0]); b.ell(fx + 10.5, fy - 16.5 + bob, 1.5, 1.6, [210, 170, 120]); b.set(fx + 10, fy - 17 + bob, lg[1]); b.ell(fx - 9.5, fy - 16.5 + bob, 1.2, 1.6, lg[1]);
-    b.rect(fx - 1, fy - 13, 4, 1, [200, 60, 70]);   // scarf
-    var sc2 = Math.round(wave(0.2, 1)); b.line(fx - 2, fy - 13, fx - 5, fy - 12 + sc2, [200, 60, 70]);
-    steam(b, fx + 4, fy - 15, 8, 7, [250, 252, 255], 0.7, 77, 1);
+    fy = 66; b.ell(fx, fy, 9, 1.4, [130, 136, 180], 0.6);
+    figure(b, fx, fy, { sil: sil, shirt: [64, 84, 160], rim: rim, rs: 1, st: st, la: [-4.6, -15.4], ra: [4.6, -15.4], k: 0.98, hair: [50, 40, 56], p: { sleeve: true, belt: [40, 40, 70], pants: [70, 60, 84], shoe: [120, 80, 60] } });
+    var ly = fy - 31 + bob;   // the log across the shoulders, snow along the top
+    b.rect(fx - 18, ly, 38, 5, lg[2]); b.line(fx - 18, ly, fx + 19, ly, [244, 246, 255]); b.line(fx - 18, ly + 1, fx + 19, ly + 1, lg[3]); b.line(fx - 18, ly + 4, fx + 19, ly + 4, lg[0]); [[-12, 2], [-3, 3], [6, 2], [13, 3]].forEach(function (g) { b.line(fx + g[0], ly + g[1], fx + g[0] + 4, ly + g[1], lg[1]); });
+    b.ell(fx + 20, ly + 2.5, 2, 2.6, [210, 170, 120]); b.ell(fx + 20, ly + 2.5, 1, 1.4, lg[2]); b.ell(fx - 18, ly + 2.5, 1.6, 2.6, lg[1]);
+    b.rect(fx - 4, ly + 5, 9, 2, [214, 60, 70]); b.line(fx - 4, ly + 5, fx + 4, ly + 5, [250, 110, 110]);   // scarf
+    var sc2 = Math.round(wave(0.2, 1)); b.path([[fx - 4, ly + 6], [fx - 8, ly + 8 + sc2], [fx - 12, ly + 7 - sc2]], [214, 60, 70]); b.path([[fx - 4, ly + 7], [fx - 8, ly + 9 + sc2], [fx - 11, ly + 9 - sc2]], [170, 36, 54]);
+    steam(b, fx + 8, ly - 1, 8, 7, [250, 252, 255], 0.7, 77, 1);
     for (i = 0; i < 6; i++) { var fpy = fy + 2 + i * 2; b.set(Math.round(pathX(fpy)) + (i & 1 ? 1 : -1), fpy, [120, 126, 170]); }
     // near drifts and dead branches, then the snowfall in two depths, blown right
     b.ell(10, 72, 26, 8, [236, 240, 252]); b.ell(150, 73, 24, 7, [226, 232, 250]); b.line(0, 64, 30, 66, [200, 208, 236]);
@@ -8337,7 +8590,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
       var age = wrap(T - fw[2], FR), fr = rng(300 + k);
       if (age === 11 || age === 10) { var ty = fw[1] + (age === 11 ? 6 : 14); b.line(fw[0], ty, fw[0], ty + 4, [255, 230, 180], 0.6); b.set(fw[0], ty, [255, 255, 230]); return; }
       if (age > 6) return;
-      var rad = 4 + age * 3.4, fade = 1 - age / 8;
+      var rad = 5 + age * 4.2, fade = 1 - age / 8;
       b.glow(fw[0], fw[1], rad + 10, fw[3], 0.22 * fade);
       if (age < 2) { b.glow(fw[0], fw[1], 6, [255, 255, 240], 0.6); b.set(fw[0], fw[1], [255, 255, 255]); }
       for (var p = 0; p < 30; p++) {
@@ -8371,7 +8624,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     stall(104, 24, [230, 140, 40], 'ICE', function (x0) { for (var s3 = 0; s3 < 4; s3++) { b.rect(x0 + 4 + s3 * 5, 46, 3, 3, [[255, 120, 160], [120, 200, 255], [255, 230, 120], [140, 230, 140]][s3]); b.set(x0 + 5 + s3 * 5, 45, [255, 255, 255]); } });
     stall(132, 26, [180, 60, 160], 'GAMES', function (x0) { for (var s4 = 0; s4 < 5; s4++) { var wob = pop(s4 * 2, 1) ? 1 : 0; b.rect(x0 + 3 + s4 * 4, 45 - wob, 3, 4, [[255, 240, 230], [255, 200, 120], [240, 120, 120], [160, 200, 255], [255, 240, 230]][s4]); b.set(x0 + 4 + s4 * 4, 46 - wob, [40, 30, 40]); } });
     // strings of paper lanterns swaying overhead
-    [[0, 21, 60, 23, 3], [100, 23, 160, 21, 3]].forEach(function (cb, k) {
+    [[-4, 15, 58, 17, 3], [102, 17, 164, 15, 3]].forEach(function (cb, k) {
       var sg = cb[4] + wave(k * 0.3, 0.8); cable(b, cb[0], cb[1], cb[2], cb[3], sg, [30, 24, 30]);
       for (x = cb[0] + 4; x < cb[2] - 2; x += 8) { var ly = catY(cb[0], cb[1], cb[2], cb[3], sg, x), sw = wave(x * 0.017 + k * 0.2, 1); lantern(b, x + sw, ly, ((x / 8) & 1) ? [240, 80, 60] : [255, 190, 90], x + k, k === 2 ? 0.16 : 0.22); }
     });
@@ -8379,18 +8632,22 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     b.vgrad(0, 54, W, H - 54, [[90, 60, 60], [60, 40, 50], [34, 24, 36]]);
     var gv = rng(17); for (i = 0; i < 180; i++) b.set(Math.floor(gv() * W), 54 + Math.floor(gv() * 18), gv() < 0.5 ? [120, 84, 70] : [40, 28, 36]);
     b.glow(80, 56, 40, [255, 160, 90], 0.14, 8);
-    // the crowd: shoulders and heads bobbing, someone on a parent's shoulders, a fan, a balloon
-    var cr = rng(23), crowd = [];
-    for (i = 0; i < 16; i++) crowd.push([cr() * 168 - 4, 62 + cr() * 8, cr(), cr()]);
-    crowd.sort(function (u, v) { return u[1] - v[1]; });
-    crowd.forEach(function (p, k) {
-      var px = Math.round(p[0]), py = Math.round(p[1] + (pop(Math.floor(p[2] * 12), 2) ? -1 : 0)), sc = 0.8 + (p[1] - 62) * 0.06, c = mix([18, 14, 26], [30, 20, 34], p[3]), shirt = p[3] < 0.35 ? [60, 50, 110] : p[3] < 0.6 ? [110, 50, 60] : c;
-      b.poly([[px - 5 * sc, H], [px - 4 * sc, py], [px + 4 * sc, py], [px + 5 * sc, H]], shirt); b.ell(px, py - 3 * sc, 2.4 * sc, 2.6 * sc, c);
-      b.line(px - 4 * sc, py, px + 3 * sc, py, [255, 170, 110], 0.4); b.set(px + 2, py - 4, [255, 180, 120]);
-      if (k === 5) { b.ell(px, py - 9, 1.8, 2, c); b.rect(px - 2, py - 7, 4, 2, [200, 80, 120]); }
-      if (k === 9) { var by = py - 18 + Math.round(wave(0.4, 1)); b.line(px + 3, py - 2, px + 4, by + 3, [200, 200, 200]); b.ell(px + 4, by, 2.5, 3, [255, 90, 110]); b.set(px + 3, by - 1, [255, 200, 210]); }
-      if (k === 12) { var fn = T & 2 ? 1 : 0; b.poly([[px + 3, py - 2], [px + 7, py - 5 - fn], [px + 7, py - 1 + fn]], [240, 230, 200]); }
-    });
+    // the stall keepers behind their counters
+    [[25, [70, 110, 190]], [52, [220, 220, 226]], [121, [230, 120, 150]], [153, [90, 160, 110]]].forEach(function (s, k) { var up = pop(k * 3, 4) ? 1 : 0; b.rect(s[0] - 3, 47 - up, 7, 4, s[1]); b.ell(s[0] + 0.5, 44.5 - up, 2.3, 2.4, [236, 178, 130]); b.rect(s[0] - 2, 42 - up, 5, 1, [50, 36, 44]); b.rect(s[0] - 1, 41 - up, 3, 1, [50, 36, 44]); b.set(s[0] - 1, 45 - up, [50, 30, 40]); b.set(s[0] + 1, 45 - up, [50, 30, 40]); b.line(s[0] - 4, 50, s[0] + 4, 50, [200, 140, 90]); });
+    // families strolling between the stalls
+    var warm = [255, 196, 120], night = [60, 36, 70], yuk = function (x2, y2, k, dir, col, hair, ph, o) { var sw = Math.sin(TAU * (T / FR * 2 + ph)), p = { x: x2 + wave(ph, 1.5), y: y2, k: k, dir: dir, robe: true, sleeve: true, feet: [[sw * 1.8, 0], [-sw * 1.8, 0]], shirt: col, pants: [230, 190, 160], shoe: [110, 70, 50], hair: hair, belt: [250, 214, 120], rim: warm, rk: 0.6, lx: x2 < 80 ? -1 : 1, amb: night, ak: 0.22 }; for (var q in o || {}) p[q] = o[q]; b.ell(x2, y2, 6 * k, 1, [40, 24, 36], 0.5); person(b, p); };
+    yuk(44, 63, 0.66, 1, [90, 130, 210], [60, 44, 50], 0.1); yuk(117, 63, 0.66, -1, [226, 120, 150], [90, 54, 50], 0.4, { bun: true });
+    yuk(130, 65, 0.7, -1, [110, 170, 130], [50, 40, 50], 0.7); yuk(139, 66, 0.44, -1, [250, 200, 90], [60, 40, 50], 0.2, { hands: [[4, -22], [2, -15]] });
+    yuk(22, 66, 0.72, 1, [200, 80, 80], [40, 34, 46], 0.55, { hands: [[6, -20], [2, -16]] });
+    b.line(26, 51, 27, 46, [230, 210, 180]); b.ell(27.5, 44, 2.4, 2.4, [255, 190, 220]); b.set(26, 43, [255, 240, 246]);   // candy floss
+    // the two friends in front, backs to us, watching the sky
+    b.ell(82, 71, 24, 2, [40, 24, 36], 0.6);
+    person(b, { x: 71, y: 73, k: 1.16, view: 'back', robe: true, sleeve: true, shirt: [52, 74, 140], belt: [240, 236, 226], stripe: [96, 122, 190], pants: [230, 180, 140], shoe: [110, 70, 50], hair: [48, 38, 52], hands: [[-6.4, -15], [6, -15.5]], rim: [255, 190, 120], rk: 0.75, lx: -1, amb: night, ak: 0.14 });
+    person(b, { x: 94, y: 73, k: 1.06, view: 'back', robe: true, sleeve: true, bun: true, shirt: [222, 92, 128], belt: [255, 220, 120], pants: [240, 196, 160], shoe: [150, 60, 60], hair: [104, 58, 54], hands: [[-6, -15.5], [8 + wave(0, 0.5), -29]], rim: [255, 200, 130], rk: 0.75, lx: 1, amb: night, ak: 0.12,
+      after: function (L, X, Y) { [[-3, -22], [2, -19], [-1, -10], [3, -7], [-3.4, -5]].forEach(function (p) { L.put(X(p[0]), Y(p[1]), [255, 226, 232]); L.put(X(p[0]) + 1, Y(p[1]), [255, 190, 206]); }); L.put(X(1.6), Y(-37), [255, 220, 100]); L.put(X(2.4), Y(-37), [255, 220, 100]); L.put(X(2), Y(-36), [255, 250, 220]); } });
+    var fxs = 103 + Math.round(wave(0, 0.5)), fan = 35;   // a sparkler held up, spitting light
+    b.line(fxs, fan + 6, fxs + 1, fan, [200, 190, 190]); b.glow(fxs + 1, fan, 12, [255, 220, 130], 0.5);
+    for (i = 0; i < 12; i++) { var sa = i / 12 * TAU + T * 0.7, sl = 2 + ((i * 5 + T * 3) % 5); b.add(fxs + 1 + Math.cos(sa) * sl, fan + Math.sin(sa) * sl, [255, 230, 150], 0.9); } b.set(fxs + 1, fan, [255, 255, 255]);
     vignette(b, 0.35);
   }
 
@@ -8499,10 +8756,9 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     // the one standing at the edge, towel streaming off the shoulder
     var fx = 72, fy = Math.round(top(72)), sil = [40, 26, 44], rim = [255, 210, 150];
     b.rect(fx - 8, fy - 3, 5, 3, [70, 60, 90]); b.line(fx - 8, fy - 3, fx - 4, fy - 3, [140, 110, 150]);   // the bag
-    figure(b, fx, fy, { sil: sil, shirt: [70, 40, 60], rim: rim, rs: 1, la: [-2, -7], ra: [3, -7] });
-    var fl = T & 1, fl2 = Math.round(wave(0.3, 1));
-    b.line(fx - 2, fy - 14, fx - 7, fy - 15 + fl2, [240, 240, 230]); b.line(fx - 3, fy - 13, fx - 8, fy - 13 + fl, [210, 210, 210]); b.set(fx - 9, fy - 14 + fl2, [240, 240, 230]);
-    b.set(fx - 2, fy - 19, sil); b.set(fx - 3, fy - 19 + fl, sil);
+    figure(b, fx, fy + 1, { sil: [70, 40, 66], shirt: [190, 70, 74], rim: rim, rs: 1, la: [-3.4, -7], ra: [3.4, -7], k: 0.96, ak: 0.3, p: { sleeveless: true } });
+    var fl = T & 1, fl2 = Math.round(wave(0.3, 1)), ty2 = fy - 25;
+    b.poly([[fx - 3, ty2 - 1], [fx - 2, ty2 + 2], [fx - 9, ty2 + 3 + fl2], [fx - 16, ty2 + 1 - fl2], [fx - 16, ty2 - 2 - fl2], [fx - 9, ty2 + fl2]], [236, 232, 222]); b.path([[fx - 3, ty2 + 2], [fx - 9, ty2 + 3 + fl2], [fx - 15, ty2 + 1 - fl2 + fl]], [190, 176, 180]); b.rect(fx - 3, ty2 - 1, 8, 2, [236, 232, 222]);
     // leaves on the wind
     var lv = rng(15); for (i = 0; i < 10; i++) { var p = wrap(T / FR + lv(), 1), lx = 100 - p * 110 + lv() * 20, ly = 20 + lv() * 30 + Math.sin(TAU * (p * 2 + lv())) * 3; b.blend(Math.round(lx), Math.round(ly), lv() < 0.5 ? [200, 150, 70] : [150, 160, 70], Math.sin(Math.PI * p)); }
     vignette(b, 0.3);
@@ -8510,48 +8766,50 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
 
   // ---------- the old rope bridge over the misty gorge ----------
   function bridge(b) {
-    var x, y, i;
-    b.vgrad(0, 0, W, H, [[176, 206, 214], [196, 220, 216], [170, 200, 196], [120, 160, 160]]);
-    b.glow(90, 0, 60, [255, 250, 220], 0.3, 26);
-    // gorge walls in three depths closing toward the far end, trees on their rims
-    [[0.25, [150, 180, 180], 54, 1], [0.5, [110, 146, 146], 34, 2], [0.8, [74, 104, 106], 16, 3]].forEach(function (L, k) {
-      var gap = L[2], cx = 80 + (k - 1) * 4;
-      for (y = 0; y < H; y++) { var hw = gap * (0.35 + y / H * 0.75) * (1 - L[0] * 0.2) - Math.sin(y * 0.4 + k) * 2; var lx = Math.round(cx - hw), rx = Math.round(cx + hw); var top = 6 + k * 4 + Math.sin(k) * 2; if (y < top) continue;
-        for (x = 0; x < lx; x++) b.set(x, y, (x === lx - 1) ? mix(L[1], [255, 255, 240], 0.3) : (y + x * 3) % 9 === 0 ? mix(L[1], [40, 60, 60], 0.2) : L[1]);
-        for (x = rx; x < W; x++) b.set(x, y, (x === rx) ? mix(L[1], [40, 60, 60], 0.2) : (y * 2 + x) % 11 === 0 ? mix(L[1], [255, 255, 240], 0.15) : L[1]); }
-      var tr = rng(40 + k); for (i = 0; i < 26; i++) { var tx = tr() < 0.5 ? tr() * 50 : 110 + tr() * 50, ty = 6 + k * 4 + Math.sin(k) * 2; pine(b, tx, ty + 1, 5 + k * 2 + tr() * 3, mix(L[1], [30, 60, 40], 0.4), { sway: wave(i * 0.1, 0.3) }); }
-      mist(b, 20 + k * 12, 44 + k * 10, [230, 240, 236], 0.32, 3 + k);
-    });
-    // a thin waterfall down the far right wall
-    for (y = 18; y < 52; y++) { var wx = 104 + Math.round((y - 18) * 0.05); var a1 = wrap(y - T / FR * 24, 6); b.set(wx, y, a1 < 3 ? [240, 250, 250] : [200, 226, 230]); if (a1 === 0) b.set(wx + 1, y, [220, 236, 240]); }
-    // the river far below, threading through the mist
-    for (y = 54; y < H; y++) { var rc = 80 + Math.sin(y * 0.3) * 3, rw2 = 3 + (y - 54) * 0.35; for (x = Math.round(rc - rw2); x <= Math.round(rc + rw2); x++) { var fl = wrap(y - T / FR * 18 + Math.floor(Math.sin(x * 1.3) * 3), 6); b.set(x, y, fl < 1 ? [230, 244, 244] : [80, 140, 150]); } b.set(Math.round(rc - rw2) - 1, y, [60, 90, 84]); b.set(Math.round(rc + rw2) + 1, y, [60, 90, 84]); }
-    mist(b, 48, 71, [236, 244, 240], 0.5, 5);
-    // swallows darting under the bridge
-    [[60, 44, 16, 3, 0], [100, 50, 12, 4, 0.5], [76, 56, 10, 2, 0.25]].forEach(function (g) { var a = TAU * (T / FR + g[4]); gull(b, g[0] + Math.cos(a) * g[2], g[1] + Math.sin(a * 2) * g[3], [40, 50, 60], g[4]); });
-    // the near cliffs, mossy, ferns and vines hanging
-    var rk = ramp([80, 90, 86]);
-    var nearL = function (yy) { return 20 + Math.sin(yy * 0.3) * 2 + yy * 0.08; }, nearR = function (yy) { return 140 - Math.sin(yy * 0.27 + 1) * 2 - yy * 0.08; };
-    for (y = 22; y < H; y++) { for (x = 0; x < nearL(y); x++) { var n = Math.sin(x * 0.6 + y * 0.25) + Math.sin(y * 0.5 - x * 0.2); b.set(x, y, n > 1.3 ? rk[3] : n < -1.2 ? rk[1] : (y % 6 === 0 ? rk[1] : rk[2])); } for (x = Math.round(nearR(y)); x < W; x++) { var n2 = Math.sin(x * 0.5 + y * 0.3) + Math.sin(y * 0.4 + x * 0.2); b.set(x, y, n2 > 1.3 ? rk[3] : n2 < -1.2 ? rk[1] : (y % 7 === 0 ? rk[1] : rk[2])); } b.set(Math.round(nearL(y)), y, rk[0]); b.set(Math.round(nearR(y)) - 1, y, rk[0]); }
-    b.rect(0, 20, 24, 3, [70, 110, 60]); b.rect(136, 20, 24, 3, [70, 110, 60]); for (x = 0; x < 24; x++) b.set(x, 19 + (x % 3 === 0 ? 0 : 1), [100, 150, 70]); for (x = 136; x < W; x++) b.set(x, 19 + (x % 3 === 1 ? 0 : 1), [100, 150, 70]);
-    var vn = rng(61); for (i = 0; i < 10; i++) { var vx = i < 5 ? 2 + vn() * 18 : 140 + vn() * 18, vl = 8 + vn() * 20, ph = vn(); for (var j = 0; j < vl; j++) { var xx = Math.round(vx + wave(ph, 1) * j / vl), yy2 = 23 + j; b.set(xx, yy2, j % 3 === 0 ? [110, 160, 80] : [60, 110, 60]); } }
-    // the bridge: posts, a swaying sagging deck of planks, hand ropes
-    var sag = 9 + wave(0, 1.2), lat = wave(0.25, 0.6), x0 = 18, x1 = 142;
-    var dk = function (xx) { return catY(x0, 26, x1, 26, sag, xx); }, hr = function (xx) { return catY(x0, 18, x1, 18, sag * 0.8, xx) + lat; };
-    [x0, x1].forEach(function (px) { b.rect(px - 1, 15, 3, 12, [90, 66, 50]); b.line(px - 1, 15, px - 1, 26, [140, 104, 76]); b.set(px, 14, [70, 50, 40]); });
-    for (x = x0; x <= x1; x++) { var dy = Math.round(dk(x) + lat * 0.5); if ((x * 7) % 23 === 0) { b.set(x, dy + 1, [60, 40, 34]); continue; } b.set(x, dy, (x % 3 === 0) ? [70, 50, 40] : [150, 110, 76]); b.set(x, dy + 1, [90, 66, 50]); }
-    for (x = x0; x <= x1; x += 5) { var d2 = Math.round(dk(x) + lat * 0.5), h2 = Math.round(hr(x)); b.line(x, h2, x, d2, [120, 100, 80], 0.7); }
-    cable(b, x0, 18, x1, 18, sag * 0.8, [110, 90, 70]); for (x = x0; x <= x1; x += 9) b.blend(x, Math.round(hr(x)) + 1, [100, 150, 80], 0.8);
-    for (x = x0; x <= x1; x++) b.set(x, Math.round(dk(x) + lat * 0.5) + 2, [40, 30, 26]);
-    // the one crossing, mid-span, step by step
-    var fx = 92, fy = Math.round(dk(fx) + lat * 0.5), st = wave(0) > 0 ? 1 : -1;
-    figure(b, fx, fy, { sil: [40, 40, 50], shirt: [200, 80, 60], rim: [255, 255, 240], rs: -1, st: st, la: [-3, Math.round(hr(fx) - fy + 2)], ra: [4, Math.round(hr(fx) - fy + 2)], hair: [30, 26, 30] });
-    cable(b, x0, 22, x1, 22, sag * 0.9, [140, 116, 90], 0.9);
-    // near ferns
+    var x, y, i, r = rng(77);
+    b.vgrad(0, 0, W, 44, [[120, 170, 214], [164, 204, 226], [214, 232, 226], [250, 240, 214]]);
+    b.glow(80, 26, 60, [255, 240, 200], 0.4, 30);
+    [[30, 6, 18, 2.4], [118, 9, 24, 3], [70, 4, 14, 1.8]].forEach(function (c, k) { var cx = c[0] + wave(k * 0.3, 2); b.ell(cx, c[1], c[2], c[3], [246, 250, 250], 0.75); b.ell(cx - 4, c[1] - 1.4, c[2] * 0.5, c[3] * 0.7, [255, 255, 255], 0.9); });
+    // far peaks behind the gorge, their left faces lit
+    var pk = function (xx) { return 34 - Math.max(0, 22 - Math.abs(xx - 66) * 0.72) - Math.max(0, 15 - Math.abs(xx - 100) * 0.6) * 0.8 + Math.sin(xx * 0.7) * 0.8; };
+    for (x = 0; x < W; x++) { var p0 = Math.round(pk(x)), lit = pk(x + 1) < pk(x - 1); for (y = p0; y < 60; y++) { var c0 = lit ? [164, 190, 204] : [124, 154, 178]; if (y < p0 + 4 + ((x * 5) % 4) && p0 < 22) c0 = lit ? [246, 250, 252] : [196, 212, 230]; b.set(x, y, mix(c0, [206, 224, 222], clamp((y - 20) / 34, 0, 0.8))); } }
+    b.vgrad(0, 56, W, H - 56, [[168, 200, 200], [96, 150, 156], [60, 116, 130]]);
+    // the two walls of the gorge: stacked ledges, moss on top of each, closing toward the far end
+    var wall = function (side, seed, base, reach, tone, top) {
+      var R = ramp(tone), wr = rng(seed), led = []; for (var q = 0, yy = top; yy < H; q++) { var hh = 5 + Math.floor(wr() * 5); led.push([yy, hh, reach + wr() * 6 - q * base]); yy += hh; }
+      led.forEach(function (l, q) {
+        for (y = l[0]; y < l[0] + l[1] && y < H; y++) { var w = Math.round(l[2] + Math.sin(y * 1.1 + q) * 1.2); for (var xx = 0; xx < w; xx++) { var X0 = side < 0 ? xx : W - 1 - xx, v = Math.sin(xx * 0.5 + q * 2) + Math.sin((xx + y) * 0.33 + q), tn = y === l[0] ? 3 : y === l[0] + l[1] - 1 ? 1 : v > 1.7 ? 3 : v < -1.5 ? 1 : 2; if (xx > w - 3) tn = side > 0 ? Math.min(3, tn + 1) : Math.max(0, tn - 1); b.set(X0, y, R[tn]); } }
+        for (var m = 0; m < l[2]; m++) if (wr() < 0.5) { var X1 = side < 0 ? m : W - 1 - m; b.set(X1, l[0], [104, 156, 84]); if (wr() < 0.5) b.set(X1, l[0] + 1, [70, 120, 66]); if (wr() < 0.25) b.set(X1, l[0] - 1, [140, 186, 96]); }
+      });
+    };
+    wall(-1, 31, 1.4, 54, [148, 168, 172], 27); wall(1, 37, 1.4, 54, [154, 172, 174], 25);
+    for (i = 0; i < 16; i++) { var fx0 = i < 8 ? 24 + r() * 30 : 108 + r() * 30; pine(b, fx0, i < 8 ? 28 : 26, 9 + r() * 5, [76, 120, 104], { sway: wave(i * 0.08, 0.5), lit: true, shade: r() < 0.4 }); }
+    mist(b, 36, 60, [232, 242, 240], 0.45, 4);
+    // the waterfall pouring down the far right wall into the river
+    for (y = 25; y < 64; y++) { var ww = 3 + (y - 25) * 0.06, wx = 104 + Math.sin(y * 0.2) * 0.6; for (x = -Math.round(ww); x <= ww; x++) { var sp = wrap(y - T * 2 + (x * x) % 5 * 3, 8); b.set(wx + x, y, Math.abs(x) >= ww - 1 ? [176, 212, 226] : sp < 3 ? [255, 255, 255] : sp < 6 ? [224, 242, 248] : [190, 222, 236]); } }
+    // the river at the bottom, quick and green, with foam where the fall lands
+    for (y = 58; y < H; y++) { var cxr = 88 - (y - 58) * 0.9, hw = 13 + (y - 58) * 1.9; for (x = Math.round(cxr - hw); x <= cxr + hw; x++) { var rf = wrap(x + T + Math.sin(y * 1.7) * 9 + y * 5, 24); b.set(x, y, rf < 4 && y % 2 ? [206, 236, 238] : rf < 13 ? [76, 154, 164] : [56, 130, 148]); } b.set(cxr - hw, y, [230, 246, 246]); b.set(cxr + hw, y, [230, 246, 246]); }
+    for (i = 0; i < 12; i++) { var sp1 = wrap(T / FR + r(), 1); b.ell(104 + (r() - 0.5) * 16, 62 - sp1 * 7, 2 + sp1 * 2.4, 1.4 + sp1, [255, 255, 255], 0.6 * (1 - sp1)); }
+    wall(-1, 43, -1, 24, [84, 94, 100], 42); wall(1, 47, -1, 24, [88, 98, 102], 42);
+    [[52, 50, 12, 3, 0], [116, 46, 9, 3, 0.5]].forEach(function (g) { var a = TAU * (T / FR + g[4]); gull(b, g[0] + Math.cos(a) * g[2], g[1] + Math.sin(a * 2) * g[3], [40, 50, 60], g[4]); });
+    // the bridge: thick posts with prayer ribbons, a sagging plank deck, rope rails in front and behind
+    var x0 = 14, x1 = 146, sag = 9 + wave(0, 0.8), wd = ramp([158, 112, 74]), rp = ramp([196, 162, 112]);
+    var dk = function (xx) { return catY(x0, 43, x1, 43, sag, xx); }, hr = function (xx) { return catY(x0, 25, x1, 25, sag + 5, xx); };
+    var post = function (px, py, hgt) { b.rect(px - 2, py - hgt, 5, hgt + 6, wd[1]); b.rect(px - 1, py - hgt, 2, hgt + 6, wd[2]); b.line(px - 2, py - hgt, px + 2, py - hgt, wd[3]); b.rect(px - 3, py - hgt + 3, 7, 2, rp[1]); b.line(px - 3, py - hgt + 3, px + 3, py - hgt + 3, rp[3]); };
+    var rail = function (dy, a) { for (x = x0 + 4; x < x1; x += 8) b.line(x, hr(x) + dy, x, dk(x) + dy, rp[1], a); for (x = x0; x <= x1; x++) { b.set(x, hr(x) + dy, rp[(x % 3) ? 2 : 1]); b.blend(x, hr(x) + dy + 1, rp[0], a); } };
+    post(x0 - 1, 41, 18); post(x1 + 1, 41, 18); rail(-3, 0.7);
+    for (x = x0 - 8; x <= x1 + 8; x++) { var dy = Math.round(dk(clamp(x, x0, x1))), pl = Math.floor(x / 5), gap = wrap(x, 5) === 0, t0 = (pl * 7) % 3; for (var q = -3; q <= 1; q++) b.set(x, dy + q, gap ? wd[0] : q === -3 ? wd[3] : wd[t0 === 0 ? 2 : t0 === 1 ? 1 : 2]); b.set(x, dy + 2, wd[0]); b.set(x, dy + 3, [40, 30, 34]); }
+    // the one crossing: a travel pack, a hand on the rope, steady steps
+    var fx = 72, gy = Math.round(dk(fx)) - 1, ph = TAU * T / FR, sw = Math.sin(ph);
+    b.ell(fx, gy, 8, 1.2, wd[0], 0.6);
+    person(b, { x: fx, y: gy, k: 1.06, dir: 1, lean: 1.2, hip: 0.5 - Math.abs(sw) * 0.3, feet: [[sw * 4.6, -Math.max(0, Math.cos(ph)) * 2.2], [-sw * 4.6, -Math.max(0, -Math.cos(ph)) * 2.2]], hands: [[6.8, -21], [3.2 - sw * 2, -16.5]], shirt: [214, 78, 62], sleeve: true, pants: [64, 70, 104], shoe: [124, 82, 58], hair: [48, 38, 50], pack: [86, 124, 84], rim: [255, 250, 226], rk: 0.6, lx: 1, amb: [120, 160, 180], ak: 0.1,
+      after: function (L, X, Y) { for (var v = 0; v < 8; v++) L.put(X(-0.8 + Math.sin(v * 0.4) * 1.6), Y(-25 + v), [60, 84, 62]); L.cap(X(-6), Y(-27.6), X(-0.8), Y(-27.6), 1.6, 1.6, ramp([226, 196, 130])); } });
+    rail(1, 0.9); post(x0 - 4, 46, 19); post(x1 + 4, 46, 19);
+    [[x0 - 4, [224, 70, 70]], [x1 + 4, [240, 190, 80]]].forEach(function (g, k) { for (i = 0; i < 9; i++) { b.set(g[0] + (k ? -1 : 1) * (3 + i), 31 + i * 0.5 + Math.sin(TAU * T / FR + i * 0.6) * 1.1, g[1]); b.set(g[0] + (k ? -1 : 1) * (3 + i), 32 + i * 0.5 + Math.sin(TAU * T / FR + i * 0.6) * 1.1, mix(g[1], [60, 20, 40], 0.3)); } });
     ferns(b, 2, H + 2, 1, 5, 71, [[40, 90, 50], [60, 120, 60], [100, 160, 80]]);
     ferns(b, 158, H + 2, -1, 5, 73, [[40, 90, 50], [60, 120, 60], [100, 160, 80]]);
-    motes(b, 77, 12, 30, 10, 100, 40, [255, 255, 240], 0.25);
-    vignette(b, 0.3);
+    motes(b, 77, 12, 30, 10, 100, 40, [255, 255, 240], 0.3);
+    vignette(b, 0.22);
   }
 
   // ---------- the country station at dusk: a goodbye as the train pulls out ----------
@@ -8600,10 +8858,10 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     [[20, 26], [86, 30]].forEach(function (lp, k) { b.rect(lp[0], lp[1], 1, 54 - lp[1], [50, 44, 54]); b.rect(lp[0] - 2, lp[1], 5, 2, [50, 44, 54]); b.set(lp[0], lp[1] + 2, [255, 240, 200]); b.glow(lp[0], lp[1] + 3, 16, [255, 210, 140], 0.22); b.cone(lp[0], lp[1] + 3, 28, 1, 9, [255, 220, 160], 0.05); for (var m = 0; m < 3; m++) { var a = TAU * (T / FR * (m + 1) + m * 0.3 + k); b.set(Math.round(lp[0] + Math.cos(a) * 3), Math.round(lp[1] + 4 + Math.sin(a * 2) * 1.5), [240, 230, 210]); } });
     // the goodbye: one waving after the train, a friend beside with a bag
     var wv = wave(0) > 0;
-    figure(b, 62, 66, { sil: [36, 30, 44], shirt: [200, 80, 70], rim: [255, 200, 140], rs: -1, la: [-6, wv ? -24 : -22], ra: [3, -7], hair: [30, 24, 30] });
-    b.line(59, 53, 56, wv ? 42 : 44, [220, 100, 90]); b.set(56, wv ? 42 : 44, [240, 200, 170]); b.set(55, wv ? 41 : 43, [240, 200, 170]);
-    figure(b, 74, 67, { sil: [36, 30, 44], shirt: [70, 90, 150], rim: [255, 200, 140], rs: -1, la: [-3, -8], ra: [4, -7] }); b.rect(77, 59, 4, 5, [90, 70, 60]);
-    b.ell(68, 67, 9, 1.2, [60, 50, 60], 0.5);
+    figure(b, 58, 69, { sil: [56, 42, 62], shirt: [214, 84, 74], rim: [255, 200, 140], rs: -1, la: wv ? [-5.4, -20.5] : [-3.6, -21], ra: [3.4, -7.4], hair: [44, 34, 44], k: 0.98, ak: 0.2 });
+    figure(b, 76, 70, { sil: [56, 42, 62], shirt: [74, 104, 176], rim: [255, 200, 140], rs: -1, la: [-3.4, -7.4], ra: [3.6, -7.2], hair: [120, 74, 52], k: 0.92, ak: 0.2, p: { long: true, pants: [70, 60, 80] } });
+    b.rect(81, 57, 8, 7, [120, 84, 60]); b.line(81, 57, 88, 57, [190, 140, 96]); b.line(81, 63, 88, 63, [70, 48, 44]); b.rect(84, 59, 2, 2, [230, 190, 90]);
+    
     // dandelion fluff drifting along in the train's wake, weeds at the platform foot
     var df = rng(81); for (i = 0; i < 10; i++) { var p = wrap(T / FR + df(), 1), dx = 150 - p * 170, dy = 46 + df() * 20 + Math.sin(TAU * (p * 2 + df())) * 2; b.blend(Math.round(dx), Math.round(dy), [255, 250, 240], 0.7 * Math.sin(Math.PI * p)); }
     var wd = rng(83); for (i = 0; i < 18; i++) { var gx = wd() * W, gh = 2 + wd() * 3, sw = wave(gx * 0.01, 0.8); for (var j = 0; j < gh; j++) b.set(Math.round(gx + sw * j / gh), 52 - j, [70, 100, 60]); if (wd() < 0.3) b.set(Math.round(gx + sw), Math.round(52 - gh), [240, 220, 90]); }
@@ -8674,7 +8932,7 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     // dappled shade on the path
     var dp = rng(8); for (i = 0; i < 10; i++) { var dy = vy + 8 + dp() * 30, dx = lerp(pl(dy), pr2(dy), dp()), ph = dp(); b.ell(dx + wave(ph, 1.2), dy, 4 + dp() * 6, 1 + dp(), [120, 90, 120], 0.14); }
     // a jogger far down the path, coming this way
-    runner(b, vx + 2, vy + 3, 0.42, 1, 0.15, [70, 60, 90], [100, 90, 120], [255, 250, 240], [230, 80, 90]);
+    
     // the trees in rows, trunks growing as they near, canopies of blossom
     var trees = [];
     for (i = 0; i < 5; i++) { var d = [0.12, 0.25, 0.42, 0.66, 1][i]; trees.push([-1, d, i]); trees.push([1, d, i + 5]); }
@@ -8701,6 +8959,9 @@ window.TA_OUTFIT_ICONS = {"of_crimson_gi":{"m":"data:image/png;base64,iVBORw0KGg
     // a bird on a low branch, tulips by the bench
     var bh = pop(3, 2) ? 1 : 0; b.rect(102, 21 - bh, 3, 2, [110, 90, 80]); b.set(105, 21 - bh, [110, 90, 80]); b.set(104, 20 - bh, [110, 90, 80]); b.set(106, 21 - bh, [240, 170, 60]); b.set(101, 22, [80, 60, 60]);
     for (x = 110; x < 156; x += 3) { var tc = [[240, 70, 80], [255, 200, 70], [255, 140, 180]][(x / 3) % 3 | 0]; b.line(x, 66, x + Math.round(wave(x * 0.02, 0.5)), 63, [70, 130, 60]); b.set(x + Math.round(wave(x * 0.02, 0.5)), 62, tc); b.set(x + Math.round(wave(x * 0.02, 0.5)), 61, mix(tc, [255, 255, 255], 0.3)); }
+    // a jogger coming up the path toward the bench
+    b.ell(79, 64.5, 8, 1.2, [120, 90, 110], 0.45);
+    runner(b, 78, 50, 1.1, 1, 0.1, [150, 110, 140], null, [255, 250, 236], null, { ak: 0.1, shirt: [90, 150, 220], pants: [50, 50, 80], bun: true, hair: [96, 58, 50], shoe: [250, 120, 150] });
     // petals falling and tumbling
     flakes(b, 31, 70, null, 0.9, { cols: [PK[2], PK[3], [255, 250, 250], PK[4]], dx: 20, sway: 3, petal: true, big: 0.3 });
     vignette(b, 0.28);

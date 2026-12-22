@@ -272,7 +272,7 @@
       $('.ta-sc').textContent = `${done()}/${setsTotal}`; $('.ta-cc').textContent = st.crits;
       if (!c) return;
       $('.ta-ex').textContent = c.e.name.toUpperCase();
-      const u = c.e.unit === 'sec' ? 'sec' : c.e.unit === 'time' ? 'time' : 'reps';
+      const u = c.e.unit === 'sec' ? 'sec' : c.e.unit === 'time' ? 'time' : c.e.word || 'reps';   // word: minutes, metres ...
       const word = boss.setWord || 'Set';
       $('.ta-sub').textContent = u === 'time' ? `${word} ${c.set} of ${c.e.sets} · beat ${c.e.reps.toFixed(2)}s`
         : `${word} ${c.set} of ${c.e.sets} · target ${c.e.reps} ${u}` + (c.e.weight ? ` × ${c.e.weight} ${UNIT}` : '');

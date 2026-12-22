@@ -130,7 +130,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
         'Someone left a gym bag in my dojo. Curious? Look under Loot.', 'Even a master once could not do a push-up.', 'Rest is part of the training. Remember that.'],
       buy: ['A wise purchase. Wear it with honor.', 'May it serve you well in battle.', 'Good. Now earn it at the bar.'], broke: ['Not enough yet. Train, and return.', 'Your purse is light. Let your training be heavy.'],
       week: n => `This week I offer the ${n}. On Monday, it is gone.`, look: (n, d) => `The ${n}. ${d}` },
-    'vend-o-matic': { hi: ['BEEP. 6 new items loaded. Pick a code!', 'BOOP. Customer detected. Muscles: impressive.', 'WELCOME, PLAYER ONE. INSERT GRIND.'],
+    'vend-o-matic': { hi: ['BEEP. New items loaded. Pick a code!', 'BOOP. Customer detected. Muscles: impressive.', 'WELCOME, PLAYER ONE. INSERT GRIND.'],
       tips: ['FACT: workouts dispense Grind. More sets, more Grind.', 'GLORY = boss wins + rank ups + finished arcs. Rare. Handle with care.', 'RESTOCK AT 00:00. I do not sleep. I only restock.',
         'LOOT TAB: bags, lockers, scrolls, orbs. Odds printed. I am an honest machine.', 'ERROR 404: excuses not found.', 'Every 10th loot without an epic gives an epic. That is math.'],
       buy: ['DISPENSING... ✓ ENJOY.', 'TRANSACTION COMPLETE. You look 12% cooler.', 'ITEM DROPPED. *clunk*'], broke: ['INSUFFICIENT FUNDS. Please do squats and try again.', 'BZZT. Not enough. Train, then return.'],
@@ -470,6 +470,12 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
 .tsh-evt{position:absolute;right:6px;top:115px;height:13px;display:flex;align-items:center;gap:3px;padding:0 6px;border-radius:4px;background:var(--e2);color:var(--e1);border:1px solid var(--e1);font:800 7px/1 var(--ff);pointer-events:none}
 .tsh-wide .tsh-evt{right:12px;top:142px}
 .tsh-scene .ev-fx{z-index:0}
+.tsh-live,.tsh-front{image-rendering:pixelated}
+.tsh-poke{position:absolute;left:150px;top:34px;width:106px;height:80px;border:0;background:none;padding:0;cursor:pointer}
+/* on a normal phone the room gets more of the screen, so the keeper isn't cut off by the sign */
+.tsh-tall .tsh-scene{height:156px}.tsh-tall .tsh-scene img,.tsh-tall .tsh-scene canvas,.tsh-tall .tsh-scene .tsh-kp{margin-top:-8px}
+.tsh-tall .tsh-poke{height:100px}.tsh-tall .tsh-chips{top:116px}.tsh-tall .tsh-evt{top:138px}.tsh-tall .tsh-tabs{top:156px}.tsh-tall .tsh-bar{top:188px}.tsh-tall .tsh-grid{top:210px}
+.tsh-wide.tsh-tall .tsh-scene{height:141px}.tsh-wide.tsh-tall .tsh-chips{top:146px}.tsh-wide.tsh-tall .tsh-evt{top:170px}.tsh-wide.tsh-tall .tsh-tabs{top:188px}.tsh-wide.tsh-tall .tsh-bar{top:219px}.tsh-wide.tsh-tall .tsh-grid{top:241px}
 @media (prefers-reduced-motion: reduce){.tsh-garl{animation:none}}
 `;
   let styled = false;
@@ -511,7 +517,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const night = nightKey(date) != null, unlocked = nightUnlocked(date);
     const mode = shop.special ? 'nm' : unlocked ? 'open' : night ? 'locked' : 'day';
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const P = shop.pal, sty = shop.style;
+    const P = shop.pal, sty = shop.style, live = shop.anim && window.TA_SHOP_LIVE && window.TA_PIX && TA_SHOP_LIVE[shopId];   // the room moves and the keeper reacts (keepers.js)
     el.innerHTML = '';
     const wrap = document.createElement('div'); wrap.className = 'tsh-wrap';
     const stage = document.createElement('div');
@@ -525,7 +531,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     // the Golden Vault is Premium; the app says who has it. Premium players get one free vault item a week.
     const prem = () => !!(opts.isPremium && opts.isPremium()), giftReady = d => prem() && ST.vaultGift !== weekIndex(d);
     stage.innerHTML = `
-  <div class="tsh-scene"><img src="${shop.bg}" alt="">${shop.anim ? `<div class="tsh-kp" style="left:${shop.anim.x}px;top:${shop.anim.y}px;width:${shop.anim.w}px;height:${shop.anim.h}px;background-image:url(${shop.anim.sheet});--fw:${shop.anim.w * shop.anim.frames}px;animation-duration:${shop.anim.frames * shop.anim.ms}ms;animation-timing-function:steps(${shop.anim.frames})"></div>` : `<img class="tsh-body" src="${shop.body}" alt="">`}<img src="${shop.fore}" alt=""><canvas width="${W}" height="172"></canvas></div>
+  <div class="tsh-scene"><img src="${shop.bg}" alt="">${live ? `<canvas class="tsh-live" width="${W}" height="172"></canvas>` : shop.anim ? `<div class="tsh-kp" style="left:${shop.anim.x}px;top:${shop.anim.y}px;width:${shop.anim.w}px;height:${shop.anim.h}px;background-image:url(${shop.anim.sheet});--fw:${shop.anim.w * shop.anim.frames}px;animation-duration:${shop.anim.frames * shop.anim.ms}ms;animation-timing-function:steps(${shop.anim.frames})"></div>` : `<img class="tsh-body" src="${shop.body}" alt="">`}<img src="${shop.fore}" alt=""><canvas class="tsh-front" width="${W}" height="172"></canvas><button class="tsh-poke" tabindex="-1" aria-hidden="true"></button></div>
   ${eventDress(date)}
   <div class="tsh-top"><div class="tsh-title">${esc(shop.title)}</div>
     <div class="tsh-money" title="Glory"><img src="${data.gemIcon}" alt="Glory"><span class="tsh-gems"></span><button aria-label="How to earn Glory" class="tsh-getgems">+</button></div>
@@ -557,9 +563,11 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const $ = s => stage.querySelector(s);
     // the stage keeps its 270-wide design but grows as tall as the screen allows, so the grid gets the extra room
     // (iPad: a 360-wide design instead, so the grid fits four items across)
+    const title = $('.tsh-title');
     function fit() { const w = wrap.clientWidth, h = wrap.clientHeight, wide = w >= 700, Wd = wide ? 360 : W, Hd = Math.max(wide ? 440 : H, Math.min(720, Math.round(Wd * h / Math.max(1, w))));
-      stage.classList.toggle('tsh-wide', wide); stage.style.width = Wd + 'px';
-      stage.style.height = Hd + 'px'; const s = Math.min(w / Wd, h / Hd) || 1; stage.style.transform = `scale(${s})`; }
+      stage.classList.toggle('tsh-wide', wide); stage.classList.toggle('tsh-tall', Hd >= 440); stage.style.width = Wd + 'px';
+      stage.style.height = Hd + 'px'; const s = Math.min(w / Wd, h / Hd) || 1; stage.style.transform = `scale(${s})`;
+      title.style.fontSize = ''; for (let z = 12; z > 7 && title.scrollWidth > title.clientWidth; z -= .5) title.style.fontSize = z + 'px'; }   // the whole shop name always fits
     const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; ro ? ro.observe(wrap) : addEventListener('resize', fit); fit();
     $('.tsh-enter').onclick = () => { $('.tsh-intro').hidden = true; ST.nightIntro = nightKey(ctl.now()); persist(ST); };
     const sw = $('.tsh-sw'); if (sw) sw.onclick = () => { ctl.preferDay = shop.special; ctl.remount(); };
@@ -585,8 +593,8 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     }
     lines.push(...V.tips.slice().sort(() => Math.random() - .5));
     if (!shop.special && !shop.vault) lines.push('They say a hidden market opens late at night... but only for those who train after dark.');
-    let li = 0; const say = t => { $('.tsh-say').textContent = t; };
-    say(lines[0]);
+    let li = 0, mood = 'talk', moodT = performance.now(); const say = (t, m = 'talk') => { $('.tsh-say').textContent = t; mood = m; moodT = performance.now(); };
+    say(lines[0]); $('.tsh-poke').onclick = () => $('.tsh-bub').click();
     $('.tsh-bub').onclick = () => { li = (li + 1) % lines.length; say(lines[li]); };
 
     // ---------- tabs ----------
@@ -603,9 +611,9 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
         return `<button class="tsh-tab${i === tab ? ' on' : ''}" data-i="${i}">${n}${cnt && i !== tab ? `<b>${cnt}</b>` : ''}</button>`;
       }).join('');
       stage.querySelectorAll('.tsh-tab').forEach(b => b.onclick = () => { tab = +b.dataset.i; render(); });
-      const own = stock.items.filter(id => inTab(id) && ST.owned.includes(id)).length, shown = visible().length;
+      const own = stock.items.filter(id => inTab(id) && ST.owned.includes(id)).length, shown = visible().length, all = own && own === stock.items.filter(inTab).length;
       $('.tsh-bar .n').textContent = `${shown} ITEM${shown === 1 ? '' : 'S'}${!showOwned && own ? ` · ${own} OWNED HIDDEN` : ''}`;
-      const ob = $('.tsh-own'); ob.textContent = showOwned ? '✓ OWNED' : 'SHOW OWNED'; ob.classList.toggle('on', showOwned); ob.setAttribute('aria-pressed', showOwned); ob.hidden = !own;
+      const ob = $('.tsh-own'); ob.textContent = showOwned ? '✓ OWNED' : 'SHOW OWNED'; ob.classList.toggle('on', showOwned); ob.setAttribute('aria-pressed', showOwned); ob.hidden = !own || !!all; if (all) $('.tsh-bar .n').textContent = `YOU OWN ALL ${own}!${shop.vault ? '' : ' NEW STOCK ' + (shop.special ? 'NEXT TIME' : 'TOMORROW')}`;
       $('.tsh-sort').textContent = 'SORT: ' + SORTS[sortBy];
       if (chestTab()) { const p = PITY - (ST.chestPity || 0); $('.tsh-bar .n').textContent = `LOOT · EPIC+ GUARANTEED IN ${p}`; ob.hidden = true; }
       $('.tsh-sort').hidden = chestTab();
@@ -621,7 +629,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       if (res.error) { toast(res.chest.cur === 'c' ? `Need ${fmt(res.short)} more Grind. Go train!` : `Need ${fmt(res.short)} more Glory. Beat a boss!`); return; }
       toast(res.got.map(g => g.dupe ? 'a refund' : data.items[g.id].name).join(', ') + '!'); render(); opts.onChange && opts.onChange(TA_SHOP.state()); }
     // today's stock in this tab; things you own are hidden unless you ask; sorted the way you picked
-    const visible = () => { const v = stock.items.filter(id => inTab(id) && (showOwned || !ST.owned.includes(id)));
+    const visible = () => { const v = stock.items.filter(id => inTab(id) && (showOwned || !ST.owned.includes(id))); if (!v.length) v.push(...stock.items.filter(inTab));   // nothing left to buy: show your things, never an empty shop
       if (sortBy === 1) v.sort((a, b) => (data.items[a].cur === 'g') - (data.items[b].cur === 'g') || priceOf(a) - priceOf(b));
       if (sortBy === 2) v.sort((a, b) => RANK_R[data.items[a].r] - RANK_R[data.items[b].r]);
       return v; };
@@ -658,9 +666,9 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
           <span class="tsh-pr"><img src="${it.cur === 'c' ? data.coinIcon : data.gemIcon}" alt="">${deal ? `<s>${fmt(it.price)}</s>` : ''}${fmt(priceOf(id))}</span>
           ${deal ? '<span class="sale"></span><span class="salet">-30%</span>' : eq ? '<span class="tg eq">ON</span>' : owned ? '<span class="tg own" title="Owned">✓</span>' : stock.tags[id] === 'week' ? '<span class="tg tsh-wk">WEEKLY</span>' : stock.tags[id] === 'event' ? '<span class="tg tsh-ev">EVENT</span>' : stock.tags[id] === 'season' ? '<span class="tg tsh-ss">LIMITED</span>' : (sty.card === 'vend' ? `<span class="code">${code}</span>` : '')}
         </button>`;
-      }).join('') : `<div class="tsh-empty">${stock.items.some(inTab) ? 'You own everything here today.<br>Tap SHOW OWNED to see it,<br>or check back tomorrow!' : 'Nothing in this tab today.<br>Check back tomorrow!'}</div>`;
+      }).join('') : `<div class="tsh-empty">Nothing in this tab today.<br>Check back tomorrow!</div>`;
       stage.querySelectorAll('.tsh-card').forEach(b => b.onclick = () => { selId = b.dataset.id; const it = data.items[selId];
-        say(it.drop && !ST.owned.includes(selId) ? `That one only drops from the ${bossOf(it)}. Beat it and maybe it's yours.` : it.drop ? `The ${it.name}... you took that from the ${bossOf(it)}? Impressive.` : V.look(it.name, it.desc)); render(); openSheet(); });
+        say(it.drop && !ST.owned.includes(selId) ? `That one only drops from the ${bossOf(it)}. Beat it and maybe it's yours.` : it.drop ? `The ${it.name}... you took that from the ${bossOf(it)}? Impressive.` : V.look(it.name, it.desc), 'look'); render(); openSheet(); });
     }
 
     // ---------- try-on stage ----------
@@ -710,13 +718,13 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       const price = priceOf(id), bal = it.cur === 'c' ? ST.coins : ST.gems;
       if (bal < price) {
         const b = $('.tsh-btn'); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
-        toast(it.cur === 'c' ? `Need ${fmt(price - bal)} more Grind. Go train!` : `Need ${fmt(price - bal)} more Glory. Beat a boss!`); say(pick(V.broke));
+        toast(it.cur === 'c' ? `Need ${fmt(price - bal)} more Grind. Go train!` : `Need ${fmt(price - bal)} more Glory. Beat a boss!`); say(pick(V.broke), 'nah');
         if (it.cur === 'g' && opts.onGetGems) setTimeout(opts.onGetGems, 700);
         return;
       }
       if (it.cur === 'c') ST.coins -= price; else ST.gems -= price;
       ST.owned.push(id); if (!gate) ST.equipped[it.type] = id; changed();
-      say(pick(V.buy));
+      say(pick(V.buy), 'buy');
       toast(gate ? `${it.name} is yours! ${gate}` : `${it.name} unlocked and equipped!`); window.taHaptic && taHaptic('success');
       render(); opts.onChange && opts.onChange(TA_SHOP.state());
     };
@@ -728,7 +736,15 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     const onSt = () => { renderMoney(); if (sig() !== sig0) setTimeout(ctl.remount, 0); }; listeners.add(onSt);
 
     // ---------- live bits: restock clock, particles, battle-fx preview ----------
-    const pc = $('.tsh-scene canvas').getContext('2d'), fc = $('.tsh-fx').getContext('2d');
+    const pc = $('.tsh-front').getContext('2d'), fc = $('.tsh-fx').getContext('2d'), FP = live && TA_PIX.painter(pc), lc = live && $('.tsh-live').getContext('2d'), LP = live && TA_PIX.painter(lc), kp = live && new Image(); if (kp) kp.src = shop.anim.sheet;
+    // how far the head sits below its highest frame, read once from the art, so a face drawn on top stays on the face
+    let tops = null; function topOf(f) { if (!tops) { const c = document.createElement('canvas'), A = shop.anim; c.width = A.w * A.frames; c.height = 60; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(kp, 0, 0); const d = x.getImageData(0, 0, c.width, 60).data;
+      tops = Array.from({ length: A.frames }, (_, i) => { for (let y = 0; y < 60; y++) for (let X = 50; X < 78; X++) if (d[(y * c.width + i * A.w + X) * 4 + 3] > 200) return y; return 0; }); const lo = Math.min(...tops); tops = tops.map(v => Math.min(2, v - lo)); } return tops[f]; }
+    // the room behind, then the keeper: nods while talking, hops for a sale, shakes their head when you're short
+    function room(now) { const t = reduce ? 1.3 : now / 1000, A = shop.anim, age = (now - moodT) / 1000; if (mood && age > (mood === 'talk' ? 1.6 : 1.3)) mood = null;
+      const m = reduce ? null : mood, hop = m === 'buy' ? Math.abs(Math.sin(age * 7.2)) * 7 * Math.max(0, 1 - age / 1.3) : m === 'talk' ? +(Math.sin(age * 15) > .2) : m === 'look' ? Math.max(0, 3 - age * 12) : 0, sh = m === 'nah' ? Math.sin(age * 17) * 3 * Math.max(0, 1 - age / 1.1) : 0;
+      const k = { x: A.x + Math.round(sh), y: A.y - Math.round(hop), mood }, f = reduce ? 0 : Math.floor(now / A.ms) % A.frames, ready = kp.complete && kp.naturalWidth;
+      lc.clearRect(0, 0, W, 172); live.back(LP, lc, t); if (!ready) return; lc.drawImage(kp, f * A.w, 0, A.w, A.h, k.x, k.y, A.w, A.h); k.y += topOf(f); live.front(FP, pc, t, k); if (m) TA_SHOP_MOOD(FP, k, age); }
     const parts = Array.from({ length: { rain: 50, firefly: 16, pixel: 26, petal: 22, leaf: 14, dust: 26 }[shop.particles] || 20 }, () => ({ x: Math.random() * W, y: 36 + Math.random() * 136, p: Math.random() * 6.3, v: .3 + Math.random() }));
     let raf = 0, alive = true;
     // no countdown on screen; this just swaps in the new shop when 11 PM, 6 AM or midnight rolls over
@@ -736,7 +752,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     function tick(now) {
       if (!alive) return;
       if (Math.floor(now / 1000) !== tick.s) { tick.s = Math.floor(now / 1000); clock(); }
-      pc.clearRect(0, 0, W, 172);
+      pc.clearRect(0, 0, W, 172); if (live) room(now);
       for (const q of parts) {
         const t = now / 1000;
         let x = q.x, y = q.y, a = .8, col = '255,230,190', sz = 1;

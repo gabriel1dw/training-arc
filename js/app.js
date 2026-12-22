@@ -1607,6 +1607,12 @@ function regionOffsets(dec, maps, y0, y1, x0, x1, ok){
     return {dx:best.dx, dy:best.dy};
   });
 }
+// Her A-Rank belt was drawn right in the first frames and came apart in the rest: every frame wears the first one's belt
+function steadyBelt(dec, maps){
+  const W = dec.w, f0 = dec.frames[0].data.data.slice(), m0 = maps[0].slice(), off = bodyOffsets(dec, maps);
+  dec.frames.forEach((f, i) => { const d = f.data.data, dx = Math.sign(off[i].dx); if (!i) return;
+    for (let y = 100; y < 113; y++) for (let x = 40; x < 88; x++){ const a = y * W + x, b = a + dx; for (let c = 0; c < 4; c++) d[b * 4 + c] = f0[a * 4 + c]; maps[i][b] = m0[a]; } });
+}
 // Her build: arms drawn narrower than the sprite's, kept attached at the body side so the outer
 // silhouette moves in. Each rank gets a target arm thickness that climbs evenly (8.2px at F, +0.4px per
 // rank), so she gets a little more athletic every level. Widths are measured once on the first frame and
@@ -1870,6 +1876,7 @@ const CHECK_Q = [
   {id:'veg',     text:'Eat a fruit or vegetable with every meal', xp:20},
   {id:'foam',    text:'Foam roll or massage sore muscles for 5 minutes', xp:20}
 ];
+const CHECK_SHORT = {mob:'Stretch 10 minutes', protein:'Hit your protein', water:'Drink 8 glasses of water', steps:'Walk 7,000 steps', sleep:'Sleep 7+ hours', veg:'Fruit or veg every meal', foam:'Foam roll 5 minutes'};   // shorter wording for the widgets
 const DAILY_Q = [
   {id:'full',  text:'Full clear: finish every set today', xp:60, ok:e => e.full},
   {id:'acc',   text:'Finish every accessory today', xp:40, ok:e => e.acc, when:day => day.ex.some(x => x.acc)},
@@ -1886,6 +1893,11 @@ const WEEKLY_Q = [
 // Quests also pay Grind: half their XP for workout and weekly quests (rounded to 5), 10 for a check-in
 const questGrind = (xp, check) => check ? 10 : Math.max(5, Math.round(xp / 2 / 5) * 5);
 const seeded = (key, n) => { let h = 7; for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0; return h % n; };
+// A day's two check-ins: the same two all day, and known ahead of time (the widgets show them without the app open)
+function checksFor(day){ const cp = CHECK_Q.map(x => x.id), out = []; while (out.length < 2) out.push(cp.splice(seeded(day + 'c' + out.length, cp.length), 1)[0]); return out; }
+// Check-ins already paid, kept for a couple of weeks: one ticked on the widget and in the app still pays once
+const checkPaid = (day, id) => !!S.q.claimed[`${day}:${id}`] || (S.q.paid || []).includes(`${day}:${id}`);
+function markCheck(day, id){ if (checkPaid(day, id)) return false; const k = `${day}:${id}`; ensureQuests(); if (day === S.q.day) S.q.claimed[k] = 1; S.q.paid = [k, ...(S.q.paid || [])].slice(0, 30); return true; }
 function ensureQuests(){
   const q = S.q, t = todayIso(), wk = weekStart(t), p = prog(), day = liveDay(p, curPos().w, curPos().d);
   if (q.wk !== wk){
@@ -1894,8 +1906,7 @@ function ensureQuests(){
     Object.assign(q, {wk, weekly:ids});
   }
   if (q.day !== t || !Array.isArray(q.checks)){
-    const pool = DAILY_Q.filter(x => !x.when || x.when(day)), cp = CHECK_Q.map(x => x.id), checks = [];
-    while (checks.length < 2) checks.push(cp.splice(seeded(t + 'c' + checks.length, cp.length), 1)[0]);
+    const pool = DAILY_Q.filter(x => !x.when || x.when(day)), checks = checksFor(t);
     Object.assign(q, {day:t, daily:pool[seeded(t, pool.length)].id, checks});
   }
   for (const k of Object.keys(q.claimed)) if (!k.startsWith(q.wk + ':') && !k.startsWith(q.day + ':')) delete q.claimed[k];
@@ -2235,6 +2246,8 @@ function maxOut(g){
   for (const b of Object.keys(D.drops || {})){ wins[b] = 5; sets2[b] = true; }
   S.shop = {coins:99999, gems:9999, owned:Object.keys(D.items), equipped:{}, bossWins:wins, bossSets:sets2, workouts:log.length, nightWorkouts:[]};
   TA_SHOP.bind();
+  // the Dream Gym too: top level, every place owned, a full building and money for the rest
+  if (window.TA_GYM && TA_GYM.maxGym){ if (!S.arcade || typeof S.arcade !== 'object' || Array.isArray(S.arcade)) S.arcade = {}; S.arcade.gym = TA_GYM.maxGym(); }
   save();
 }
 
@@ -2449,6 +2462,7 @@ function payHTML(pay){
   return `<div class="wk-panel wk-gains wk-pay"><p class="wk-gains-h">Grind &amp; Glory</p>
     <p class="pay-big num"><img src="${D.coinIcon}" alt="">+${fmt(pay.coins)} Grind${pay.gems ? `<img src="${D.gemIcon}" alt="">+${fmt(pay.gems)} Glory` : ''}</p>
     ${[...pay.coinParts.map(([l, v]) => [l, `+${fmt(v)} Grind`]), ...pay.gemParts.map(([l, v]) => [l, `+${fmt(v)} Glory`])].map(([l, v]) => `<p>${l} <b>${v}</b></p>`).join('')}
+    ${pay.tix ? `<p>Games tab <b>+${pay.tix} ticket${pay.tix === 1 ? '' : 's'}</b></p>` : ''}
     <p class="wk-gains-f">${pay.night ? 'You trained after dark: the Night Market is open.' : 'Spend it in the Shop tab.'}</p></div>`;
 }
 // Item art comes from the item packs; the app only adds its Grind and Glory tokens once the catalog loads
@@ -2528,6 +2542,7 @@ function load(){
   return Object.assign(clone(DEFAULT), {onboarded:false});   // brand new: saved as false, so a reload mid-welcome shows it again
 }
 function normalize(s){
+  for (const k of ['unit', 'pos', 'maxes', 'xp', 'log', 'history', 'done', 'hero']) if (s[k] == null) s[k] = clone(DEFAULT[k]);   // a damaged save still opens
   if (!s.startedOn) s.startedOn = todayIso();
   // Boss gates are fought in order and only count once beaten; ranks no longer wait on them (XP banked behind a gate is paid out)
   if (!s.shop || typeof s.shop !== 'object' || typeof s.shop.coins !== 'number' || !Array.isArray(s.shop.owned)) s.shop = null;   // the wallet; new ones get the welcome gift
@@ -3618,6 +3633,8 @@ function petCardShow(){
     <div class="pc-stats"><div><b class="num">${fmt(petPts(id))}</b><span>Sets together</span></div><div><b class="num">${fmt((S.petWk || {})[id] || 0)}</b><span>Workouts</span></div><div><b class="num">${days ? fmt(days) : '-'}</b><span>${days === 1 ? 'Day' : 'Days'} together</span></div></div>
     <div class="story-foot"><button type="button" class="wk-link" data-act="petClose">Close</button>${out ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-act="invItem" data-id="${id}">Take it out</button>`}<button type="button" class="btn btn-power btn-sm" data-act="petPoke">Pet ${esc(petName(id))}</button></div></div>`;
   const nm = document.getElementById('pcName');
+  const fit = () => { let z = 26; nm.style.fontSize = ''; while (nm.scrollWidth > nm.clientWidth && z > (document.activeElement === nm ? 16 : 12)) nm.style.fontSize = --z + 'px'; };   // a long name shrinks to fit (iPhones zoom in on typing under 16px)
+  if (nm){ fit(); for (const ev of ['input', 'focus', 'blur']) nm.addEventListener(ev, fit); document.fonts?.ready.then(fit); }
   nm.addEventListener('change', () => { const v = nm.value.trim().slice(0, 16); S.petNames = {...(S.petNames || {})}; if (v && v !== it.name) S.petNames[id] = v; else delete S.petNames[id]; save(); render(); petCardShow(); toast(v && v !== it.name ? `Say hi to ${v}.` : `Back to ${it.name}.`); });
 }
 function petPoke(){ const id = petCardId; if (!id) return; const m = petMood();
@@ -3939,7 +3956,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) evFx
 // Press and hold a training reminder for "Start workout", which opens the app straight into it.
 // (function declarations, not consts: save() calls remindSoon() and can run before this part of the file has)
 function NOTIF(){ return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications) && Capacitor.Plugins.LocalNotifications; }
-const RM = {base:7100, n:40, train:0, saver:16, recap:20, event:24, season:27, chal:28, raid:29, rest:30, test:39};   // notification ids: base + slot
+const RM = {base:7100, n:40, train:0, saver:16, recap:20, event:24, season:27, chal:28, raid:29, rest:30, pet:21, test:39};   // notification ids: base + slot
 const remindSet = () => S.remind = Object.assign({on:false, time:'17:30', ev:true, streak:true, recap:true, prog:true, rest:false}, S.remind || {});
 // a little progress bar for the notification text: ▰▰▰▱ (iPhones draw these crisply)
 const nBar = (v, goal, n = 8) => { const f = Math.max(0, Math.min(n, Math.round(v / Math.max(1, goal) * n))); return '▰'.repeat(f) + '▱'.repeat(n - f); };
@@ -4011,8 +4028,10 @@ function remindList(){
   if (r.rest){ let n = 0; const busy = new Set(list.map(x => ymd(x.schedule.at)));   // never on a day that already has a note
     for (let i = 1; i < 21 && n < 6; i++){ const iso = addDays(todayIso(), i); if (plan[iso] || trainsOn(iso) || busy.has(iso)) continue;
     add(RM.rest + n++, iso, r.time, '🧘 Rest day', REST_LINES[seeded('rd' + iso, REST_LINES.length)], {extra:{go:'today'}}); } }
+  // a pet coming home from an adventure (the Games tab, when the app has it)
+  if (window.TA_GAMES) TA_GAMES.notes().forEach((n, i) => { if (n.at.getTime() > soon) list.push({id:RM.base + RM.pet + i, title:n.title, body:n.body, schedule:{at:n.at, allowWhileIdle:true}, extra:{go:'games'}}); });
   // never more than 3 on one day: your workout first, then the streak saver, event deadlines, the recap, and the rest
-  const slot = x => x.id - RM.base, pri = x => { const s = slot(x); return s < RM.saver ? 1 : s < RM.recap ? 2 : s === RM.event + 1 || s === RM.event + 2 ? 3 : s === RM.recap ? 4 : s === RM.chal ? 5 : s === RM.season ? 6 : s === RM.raid ? 7 : s === RM.event ? 8 : 9; };
+  const slot = x => x.id - RM.base, pri = x => { const s = slot(x); return s < RM.saver ? 1 : s < RM.recap ? 2 : s >= RM.pet && s < RM.event ? 9 : s === RM.event + 1 || s === RM.event + 2 ? 3 : s === RM.recap ? 4 : s === RM.chal ? 5 : s === RM.season ? 6 : s === RM.raid ? 7 : s === RM.event ? 8 : 9; };
   const byDay = {}; for (const x of list) (byDay[ymd(x.schedule.at)] = byDay[ymd(x.schedule.at)] || []).push(x);
   return Object.values(byDay).flatMap(day => day.sort((p1, p2) => pri(p1) - pri(p2)).slice(0, 3));
 }
@@ -4028,7 +4047,7 @@ function remindBoot(){ const N = NOTIF(); if (!N || remindReady) return; remindR
   try { N.registerActionTypes({types:[{id:'TA_TRAIN', actions:[{id:'start', title:'Start workout', foreground:true}]}]}); } catch(e){}
   try { N.addListener('localNotificationActionPerformed', ev => { const go = ((ev.notification || {}).extra || {}).go || 'today';
     document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch(e){} });
-    tab = go === 'progress' ? 'progress' : 'today'; render();
+    tab = go === 'progress' ? 'progress' : go === 'games' && window.TA_GAMES ? 'games' : 'today'; render();
     if (go === 'train' && ev.actionId === 'start') setTimeout(() => { const b = document.querySelector('[data-act="startWk"]'); if (b) b.click(); }, 350); }); } catch(e){} }
 async function remindTest(){ const N = NOTIF(); if (!N) return; let ok = false;
   try { ok = (await N.checkPermissions()).display === 'granted' || (await N.requestPermissions()).display === 'granted'; } catch(e){}
@@ -4171,7 +4190,7 @@ function viewMaxes(){
     </div>`;
   }).join('');
   return `<section>
-    <div class="row-between"><h1 class="sec">Your maxes</h1>
+    <div class="row-between"><h2 class="sec">Your maxes</h2>
       <div class="seg" role="group" aria-label="Units"><button data-act="unit" data-unit="lb" aria-pressed="${u==='lb'}">lb</button><button data-act="unit" data-unit="kg" aria-pressed="${u==='kg'}">kg</button></div></div>
     <p class="lede">Enter your best single rep for each lift. Every weight in your arc recalculates from these, rounded to the nearest ${fmt(inc())} ${u}.</p>
   </section>
@@ -4443,6 +4462,10 @@ function renderOb(){
   if (document.getElementById('obImg')) setSprite('obImg', 0, g);
   for (const gg of ['male', 'female']) if (document.getElementById('obImg-' + gg)) setSprite('obImg-' + gg, 0, gg);
 }
+// Starting guesses in lb, by hero and experience. On the light side on purpose: adding weight is easy, a bad first day isn't
+const START_MAX = {
+  male:{E:{squat:135, bench:95, deadlift:155, ohp:65, clean:85}, D:{squat:185, bench:135, deadlift:225, ohp:85, clean:115}, C:{squat:265, bench:185, deadlift:315, ohp:115, clean:165}, B:{squat:315, bench:225, deadlift:405, ohp:135, clean:225}},
+  female:{E:{squat:85, bench:55, deadlift:105, ohp:40, clean:55}, D:{squat:125, bench:75, deadlift:155, ohp:55, clean:75}, C:{squat:175, bench:105, deadlift:215, ohp:75, clean:105}, B:{squat:225, bench:135, deadlift:275, ohp:95, clean:135}}};
 function obFinish(){
   const p = obArc();
   S.hero.name = (ob.name || '').trim() || 'Hero'; S.hero.gender = ob.gender;
@@ -4452,6 +4475,9 @@ function obFinish(){
   if (S.unit !== ob.unit) setUnit(ob.unit);
   const lifts = obLifts(), entered = lifts.filter(l => ob.maxes[l] > 0);
   for (const l of entered) setMax(l, Math.round(ob.maxes[l] * 10) / 10, 'Entered');
+  // Lifts left blank start from a guess that fits the experience picked, so a beginner isn't handed heavy weights
+  const guess = START_MAX[ob.gender][ob.exp];
+  for (const l of Object.keys(LIFTS)) if (guess[l] && !entered.includes(l) && !S.history.some(h => h.lift === l)) S.maxes[l] = S.unit === 'kg' ? Math.round(guess[l] / 2.2046 / 2.5) * 2.5 : guess[l];
   if (entered.length) for (const l of Object.keys(LIFTS)) if (!entered.includes(l) && !S.history.some(h => h.lift === l)) S.maxEst[l] = true;   // the rest are starting guesses
   S.onboarded = true; save();
   document.getElementById('welcome').hidden = true; behind().forEach(x => x.inert = false); ob = null;
@@ -4894,7 +4920,7 @@ function openLogEdit(id){
       : '<p class="empty">The sets for this workout weren\'t saved, so only its date can be changed. Workouts you finish from now on keep every set.</p>'}
     <div class="le-foot"><button type="button" class="btn btn-power" data-act="logSave">Save changes</button>
       <button type="button" class="btn btn-ghost le-del" data-act="logDel">Delete workout</button></div>
-    <p class="fine">Deleting takes away its ${fmt(l.xp || 0)} XP. Your maxes and arc progress stay as they are; you can change maxes on the Maxes tab.</p></form>`;
+    <p class="fine">Deleting takes away its ${fmt(l.xp || 0)} XP. Your maxes and arc progress stay as they are; you can change maxes in Progress › Maxes.</p></form>`;
   dlg.showModal();
 }
 function closeLogEdit(){ const d = document.getElementById('logEdit'); if (d.open) d.close(); logEd = null; }
@@ -5005,6 +5031,13 @@ async function saveBackupFile(){
       else if (c === 'rate_limited') toast('A save prompt is already open.');
       else { backupCodeOpen = true; render(); toast('Saving a file is not available here. Copy the backup code instead.'); } }
     return;
+  }
+  if (isNativeApp()){   // the App Store app can't download files: hand it to the iPhone's share sheet (Save to Files, AirDrop, Mail)
+    for (const [name, type] of [[filename, 'application/json'], [filename.replace('.json', '.txt'), 'text/plain']]){
+      let file = null; try { file = new File([data], name, {type}); if (!navigator.canShare || !navigator.canShare({files:[file]})) continue; } catch(e){ continue; }
+      try { await navigator.share({files:[file]}); markBackedUp(); toast('Backup saved. Keep the file somewhere safe.'); return; }
+      catch(e){ if (e && e.name === 'AbortError'){ toast('Backup not saved.'); return; } } }
+    backupCodeOpen = true; render(); if (settingsOpen()) renderSettings(); toast('Copy the backup code below and keep it somewhere safe.'); return;
   }
   if (!window.claude){   // opened outside Claude: a normal browser download
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = filename;
@@ -5928,10 +5961,10 @@ function acctOpen(){ acctState(); acctShow(); }
 function acctPaint(){ const d = document.getElementById('acctDlg'); if (d && d.open && !d.dataset.sticky) acctShow(); }
 function acctShow(){
   const st = acctState(), a = auth(), err = st.err ? `<p class="ac-err" role="alert">${esc(st.err)}</p>` : '', dis = st.busy ? ' disabled' : '';
-  if (!a && st.step === 'email') return acctDlg(`<b class="rl-h">Sign in</b><p class="fine">Back up this profile's progress and add friends. We email you a sign-in link: no password. Your email is only used to sign in.</p>
+  if (!a && st.step === 'email') return acctDlg(`<b class="rl-h">Sign in</b><p class="fine">Back up this profile's progress and add friends. We email you a sign-in ${isNativeApp() ? 'code' : 'link'}: no password. Your email is only used to sign in.</p>
     <input id="acEmail" class="ac-in" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(st.email)}" aria-label="Email">${err}
     <div class="story-foot"><button type="button" class="wk-link" data-act="acctClose">Not now</button><button type="button" class="btn btn-power btn-sm" data-act="acctSend"${dis}>${st.busy ? 'Sending…' : 'Send code'}</button></div>`);
-  if (!a) return acctDlg(`<b class="rl-h">Check your email</b><p class="fine">We emailed <b>${esc(st.email)}</b>. Tap the sign-in link in it, or type the code if it has one. It can take a minute; check spam too.</p>
+  if (!a) return acctDlg(`<b class="rl-h">Check your email</b><p class="fine">We emailed <b>${esc(st.email)}</b>. ${isNativeApp() ? 'Type the code from it here.' : 'Tap the sign-in link in it, or type the code if it has one.'} It can take a minute; check spam too.</p>
     <input id="acCode" class="ac-in ac-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" aria-label="Code from the email">${err}
     <div class="story-foot"><button type="button" class="wk-link" data-act="acctBack">Different email</button><button type="button" class="wk-link" data-act="acctSend"${Date.now() - st.sent < 60000 ? ' disabled' : ''}>Send again</button><button type="button" class="btn btn-power btn-sm" data-act="acctVerify"${dis}>${st.busy ? 'Checking…' : 'Sign in'}</button></div>`);
   const status = cloud && cloud.busy ? 'Syncing…' : cloud && cloud.err ? `Not synced: ${esc(cloud.err)}` : S.cloudAt ? `Saved to your account ${agoText(S.cloudAt)}` : 'Not synced yet';
@@ -6131,6 +6164,7 @@ async function shareBlob(c, filename, text){
   // 1) the phone's share sheet, when it takes images
   try { const file = new File([blob], filename, {type:'image/png'});
     if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'Training Arc', text}); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+  if (isNativeApp()){ toast('Sharing didn\'t open. Take a screenshot to share your card.'); return; }   // the app can't download files
   // 2) inside Claude: the download prompt
   let dl = null; try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch(e){}
   if (dl){ try { await dl.save({filename, data:blob}); toast('Card saved. Post it anywhere.'); } catch(err){ if (err && err.code !== 'declined') toast('Saving images is not available here.'); } return; }
@@ -7066,7 +7100,7 @@ function arcBossPlan(){
       const wt = e.lift ? s.weight : e.pick ? ((suggestFor(e) || {}).w || S.lastPick[e.name] || 0) : 0, sig = `${s.reps}|${wt}|${s.amrap}`;
       if (!cur || cur.sig !== sig){
         const label = e.unit && e.unit !== 'sec' ? ` (${e.unit})` : '';
-        cur = {sig, ei:e.ei, amrap:s.amrap, pick:e.pick, base:e.name, keys:[], x:{name:e.name + label + (s.amrap ? ' · rep-out' : ''), sets:0, reps:s.reps, weight:wt, rest:restFor(e, s) || 30, unit:e.unit === 'sec' ? 'sec' : 'reps'}};
+        cur = {sig, ei:e.ei, amrap:s.amrap, pick:e.pick, base:e.name, keys:[], x:{name:e.name + label + (s.amrap ? ' · rep-out' : ''), sets:0, reps:s.reps, weight:wt, rest:restFor(e, s) || 30, unit:e.unit === 'sec' ? 'sec' : 'reps', word:e.unit && e.unit !== 'sec' ? e.unit : undefined}};
         out.push(cur);
       }
       cur.keys.push(s.key); cur.x.sets++;
@@ -7164,8 +7198,10 @@ function useProfile(id, fresh){
   ob = null; document.getElementById('welcome').hidden = true;
   checkItems(); checkAch(); save(); profileChosen = true; closeProfiles();
   render(); paintHeroes(); startQuotes(); window.scrollTo(0, 0);
-  if (!S.onboarded){ openWelcome(); return; }
+  if (!S.onboarded){ widgetTo = ''; openWelcome(); return; }
   toast(`Welcome back, ${S.hero.name || 'Hero'}.`); afterTitle(then);
+  widgetChecks();
+  if (widgetTo){ const to = widgetTo; widgetTo = ''; setTimeout(() => widgetOpen(to), 500); }
 }
 function newProfile(){
   if (PROFILES.list.length >= MAX_PROFILES) return;
@@ -8501,7 +8537,7 @@ function achHTML(){
       <p class="fine tr-foot"><span>${lc ? `Last change ${fromYmd(lc.iso).toLocaleDateString(undefined, {month:'short', day:'numeric'})}${lc.delta ? ` · ${lc.delta > 0 ? '+' : ''}${fmt(Math.round(lc.delta * 2) / 2)} ${lc.unit || u}` : ''}` : ''}</span><span class="num">${n} of ${list.length} medals</span></p></article>`; };
   return `<section class="panel trophy">
     <div class="tr-head"><div><p class="eyebrow">Trophy room</p><h3 class="tr-title">Strength achievements</h3></div><div class="tr-count" aria-label="${got} of ${all} earned"><b class="num">${got}</b><span>of ${all}</span></div></div>
-    ${Object.keys(LIFTS).some(l => bestMax(l)) ? '' : `<div class="tr-empty"><b>Your medals come from your real maxes</b><p>The numbers on the Maxes tab are examples until you type in your own. Enter yours and your medals and backdrops unlock right away.</p><button type="button" class="btn btn-power btn-sm" data-act="tab" data-tab="maxes">Enter your maxes</button></div>`}
+    ${Object.keys(LIFTS).some(l => bestMax(l)) ? '' : `<div class="tr-empty"><b>Your medals come from your real maxes</b><p>The numbers in Progress › Maxes are examples until you type in your own. Enter yours and your medals and backdrops unlock right away.</p><button type="button" class="btn btn-power btn-sm" data-act="tab" data-tab="maxes">Enter your maxes</button></div>`}
     ${tiers.length ? `<div class="tr-tiers">${tiers.map(([name, i, c]) => `<span class="tier-chip" style="--tc:${TIER_COLOR[i]}"><i></i>${c} ${name}</span>`).join('')}</div>` : ''}
     <div class="tr-total"><div class="row-between"><span class="eyebrow">Big 3 total</span><b class="num tr-tot">${tot ? `${fmt(Math.round(fromLb(tot)))} ${u}` : '—'}</b></div>
       <div class="bar"><i style="width:${nextC ? Math.min(100, tot / nextC * 100) : 100}%"></i></div>
@@ -8602,6 +8638,7 @@ function viewProgress(){
   const yir = S.log.some(l => l.iso && l.iso.startsWith(todayIso().slice(0, 4))) ? `<button class="yir-btn" data-act="openYear"><span><small>Year in review</small><b>Your ${todayIso().slice(0, 4)}</b></span><span aria-hidden="true">›</span></button>` : '';
   const head = `<section class="row-between"><span class="me-wrap">${meBtn()}<h1 class="sec">Progress</h1></span><span class="sec-btns">${rivalsBtn()}${settingsBtn()}</span></section>
   ${backupNudge()}${tabs}`;
+  if (progTab === 'maxes') return `${head}${viewMaxes()}`;
   if (progTab === 'stats') return `${head}
   <div class="stats">
     <div class="stat"><b class="num">${S.log.length}</b><span>Workouts</span></div>
@@ -8620,7 +8657,7 @@ function viewProgress(){
     <p class="fine">${MAX_LEVEL} levels, a new rank every ${LEVELS_PER_RANK}. Earn XP: +10 per set, up to +50 for clearing the day (scaled by how much you finished) and +${FULL_CLEAR} more for finishing every set, all multiplied by the arc's rank (×1 at E up to ×2 at S). New maxes from rep-out sets add +100. Each level takes more XP than the last, so every rank is earned.</p>
   </section>`;
 }
-const PROG_TABS = [['hero', 'Hero'], ['story', 'Story'], ['stats', 'Stats'], ['rewards', 'Rewards'], ['log', 'History']];
+const PROG_TABS = [['hero', 'Hero'], ['maxes', 'Maxes'], ['story', 'Story'], ['stats', 'Stats'], ['rewards', 'Rewards'], ['log', 'History']];
 var progTab = 'hero';
 
 /* ---------- Actions ---------- */
@@ -9288,9 +9325,10 @@ const TOURS = {
     {sel:'[data-act=startWk]', t:'Start here at the gym', x:'Tap Start workout and the app walks you through every set, one at a time.'},
     {sel:'.quests', t:'Quests', x:'Small daily and weekly goals (stretch, drink water, finish your sets) for bonus XP and Grind.'},
     {sel:'.tabs [data-tab=calendar]', t:'Calendar', x:'Which days you train, what you did, and your streak.'},
-    {sel:'.tabs [data-tab=maxes]', t:'Maxes', x:'The most you can lift one time. Not sure? Guesses are fine. The app adjusts as you get stronger.'},
     {sel:'.tabs [data-tab=arcs]', t:'Arcs', x:'Arcs are training plans, like seasons of a show. Pick one that fits your goal. You can switch anytime.'},
+    {sel:'.tabs [data-tab=games]', t:'Games', x:'Short games you play as your own hero. Every workout earns tickets to play, and training makes your hero better at them.'},
     {sel:'.tabs [data-act=shop]', t:'Shop', x:'Workouts pay Grind, big wins pay Glory. Spend them on outfits, pets, auras and titles. No real money.'},
+    {sel:'.tabs [data-tab=progress]', t:'Progress', x:'Your stats, rewards and history. Your maxes are here too: the most you can lift one time. Guesses are fine, and the app adjusts as you get stronger.'},
     {sel:'#todayRv', t:'Friends & Rivals', x:'Add friends to cheer each other on, or rivals to race in weekly showdowns.'},
     {sel:'.today-head [data-act=openSettings]', t:'Settings', x:'Sound, rest timer, units, backups, a glossary of gym words, and this tour again whenever you want it.'}
   ],
@@ -9339,7 +9377,7 @@ function tourPlace(){ const r = tourRun, el = tourEl(); if (!r) return; const sp
 function tourEnd(done){ const r = tourRun; tourRun = null; const el = document.getElementById('tour'); if (el) el.hidden = true;
   if (r && r.name === 'workout'){ S.wkTourDone = 1; save(); } else if (r){ S.tourDone = 1; save(); if (done) toast('Tour done. Replay it anytime from Settings.'); } }
 // asked once: right after setup, or the first time an existing player opens the app after this update
-function tourOffer(){ if (S.tourAsked || tourRun || !S.onboarded) return;
+function tourOffer(){ if (S.tourAsked || tourRun || !S.onboarded || S.log.length > 4) return;   // long-time players know the way (Settings still has it)
   if (document.querySelector('dialog[open], .overlay:not([hidden]), #title:not([hidden]), #profiles:not([hidden]), #workout:not([hidden])') || !document.getElementById('welcome')?.hidden || tab !== 'today'){ clearTimeout(tourOffer.t); tourOffer.t = setTimeout(tourOffer, 2500); return; }   // wait for a quiet moment on Today
   S.tourAsked = 1; save(); const el = tourEl(); el.hidden = false; tourRun = {name:'offer', steps:[], i:0, target:null};
   el.querySelector('.tour-card').innerHTML = `<p class="tour-k">New here?</p><h3 id="tourT">Want a quick tour?</h3><p>One minute, showing you where everything is. Good if you're new to lifting or to the app. You can replay it from Settings later.</p>
@@ -9470,7 +9508,7 @@ function renderWorkout(){
       <button type="button" class="wk-link" data-wk="rampSkip">Skip warm-up</button>` : `<div class="wk-dots" aria-hidden="true">${dots}</div>
       <p class="wk-status">${status}</p>
       ${fields}
-      <button type="button" class="wk-btn" data-wk="log"${all ? ' disabled' : ''}>${all ? 'Exercise done' : `Log set ${idx + 1}`}</button>
+      ${doneN >= total ? '<button type="button" class="wk-btn" data-wk="finish">Finish workout</button>' : `<button type="button" class="wk-btn" data-wk="log"${all ? ' disabled' : ''}>${all ? 'Exercise done' : `Log set ${idx + 1}`}</button>`}
       ${n ? '<button type="button" class="wk-link" data-wk="undo">Undo last set</button>' : ''}`}
     </section>
     <div class="wk-coach${rest ? ' resting' : ''}"><span class="wk-fig"><canvas id="coachImg" width="128" height="208" role="img"></canvas></span><p class="wk-panel wk-say" aria-live="polite">${coachLine(plan, e, next, all, doneN, total)}</p></div>
@@ -9495,7 +9533,7 @@ function openWorkout(){
 function closeWorkout(){
   const el = document.getElementById('workout'); if (el.hidden) return;
   el.hidden = true; behind().forEach(x => x.inert = false); wk = null; stopRest(); clearTimeout(swTimer); liveEnd();
-  render();
+  render(); widgetChecks();
   document.querySelector('[data-act=startWk]')?.focus({preventScroll:true});
 }
 function wkLog(){
@@ -9623,6 +9661,7 @@ function completeWorkout(){
   parts.push(...quests);
   const items = checkItems();   // gear this workout just unlocked
   const pay = shopPay({n, total, rank:p.rank, prs:prs.length, bossDay:bossWon, arcDone, oldXp:old, quests:quests.reduce((a, q) => a + (q[2] || 0), 0)});
+  if (window.TA_GAMES) pay.tix = TA_GAMES.earn();   // tickets for the Games tab
   entry.coins = pay.coins; if (pay.gems) entry.gems = pay.gems;   // for History
   wkSummary ={p, w, d, rows, n, total, vol, gain, parts, old, arcDone, boss, bossWon, stats, statsBefore, ovrBefore, quests, items, pay, achs, boosts, seasonGot, seasonTier, rewards:rewardsBetween(old, S.xp),
     rankedUp:rankFor(old).k !== rankFor(S.xp).k, theme, flairs:announceFlairs()};
@@ -9839,11 +9878,10 @@ function wideSplit(v){
   v.classList.remove('wide', 'solo');
   if (!WIDE_MQ.matches) return;
   const kids = [...v.children], at = (sel, from = 0) => kids.findIndex((c, i) => i >= from && c.matches(sel));
-  if (tab === 'rivals' || at('.hist-month') >= 0){ v.classList.add('solo'); return; }   // lists that read top to bottom: one comfy column
+  if (tab === 'rivals' || tab === 'games' || at('.hist-month') >= 0){ v.classList.add('solo'); return; }   // lists that read top to bottom: one comfy column
   let head = 0, aEnd = -1, grid = false;
   if (tab === 'today'){ head = kids[0]?.matches('.today-head') ? 1 : 0; const st = at('.stage'); aEnd = st < 0 ? -1 : at('h2.today-sec', st); }
   else if (tab === 'calendar'){ head = 1; const c = at('section.cal'); aEnd = c < 0 ? -1 : c + 1; }
-  else if (tab === 'maxes'){ head = 1; const m = at('.max-grid'); aEnd = m < 0 ? -1 : m + 1; }
   else if (tab === 'progress'){   // pages differ: cut where the two sides come out closest in height
     const p = at('.prog-tabs'); head = p < 0 ? 1 : p + 1;
     const hs = kids.map(c => c.offsetHeight + 16), total = hs.slice(head).reduce((a, b) => a + b, 0);
@@ -9863,15 +9901,16 @@ function render(animate){
   if (S.storyNext || S.petEvolve || S.petUp || S.petReact) setTimeout(storyAfter, 500);
   const v = document.getElementById('view');
   v.classList.toggle('view-enter', !!animate);
-  document.querySelector('.hud').hidden = tab === 'today' || tab === 'progress' || tab === 'rivals';   // the banner and the card carry the character there
-  v.innerHTML =tab === 'rivals' ? viewRivals() : tab === 'today' ? viewToday() : tab === 'calendar' ? viewCalendar() : tab === 'maxes' ? viewMaxes() : tab === 'arcs' ? viewArcs() : viewProgress();
+  document.querySelector('.hud').hidden = tab === 'today' || tab === 'progress' || tab === 'games' || tab === 'rivals';   // the banner and the card carry the character there
+  v.innerHTML =tab === 'rivals' ? viewRivals() : tab === 'today' ? viewToday() : tab === 'calendar' ? viewCalendar() : tab === 'games' ? TA_GAMES.view() : tab === 'arcs' ? viewArcs() : viewProgress();
   paintRivals(); landPendingCode(); cloudBoot(); inviteCheck();
   if (!auth() && tab === 'today') setTimeout(maybeRecap, 1500);   // signed in, it waits for friends' numbers (netLoad)
   if (tab === 'today' && !S.tourAsked) setTimeout(tourOffer, 1800);   // and players from before the tour existed, once
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   if (animate) [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 6)));
   wideSplit(v);
-  if (tab === 'maxes') updateEstimate();
+  if (tab === 'progress' && progTab === 'maxes') updateEstimate();
+  if (tab === 'games') TA_GAMES.afterRender();
   paintHeroes(); evFxStart();
   if (settingsOpen()) renderSettings();
 }
@@ -9991,7 +10030,7 @@ function finish(){
 // iPhone widgets and the workout Live Activity (lock screen and Dynamic Island). Only in the App Store app, and only
 // once its build carries our TAWidgets plugin (native/ in the iOS repo); the website and older builds skip all of it.
 const taNx = () => { try { return isNativeApp() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('TAWidgets') ? Capacitor.Plugins.TAWidgets : null; } catch (e) { return null; } };
-let widgetT = null, widgetLast = '', widgetPicKey = '', liveT = null, liveLast = '', liveOn = false;
+let widgetT = null, widgetLast = '', liveT = null, liveLast = '', liveOn = false;
 function widgetSoon(){ if (!taNx()) return; clearTimeout(widgetT); widgetT = setTimeout(widgetSync, 1500); }
 const rankHex = k => (getComputedStyle(document.documentElement).getPropertyValue('--rank-' + String(k).toLowerCase()) || '').trim() || '#f0c94a';
 // What the widgets show: hero and level, the next 8 days of workouts (so Today's workout stays right without the
@@ -10012,49 +10051,109 @@ function widgetData(){
   return {name:S.hero.name || 'Hero', rank:r.k, rankTitle:r.t, level:lv.L, pct:Math.min(1, lv.pct / 100), next:lv.L < MAX_LEVEL ? `${fmt(lv.toNext)} XP to Lv ${lv.L + 1}` : 'Max level',
     color:rankHex(r.k), streak:si.n, weeks:weekStreak(), stage:heroStage(S), days, shields:Math.max(0, si.left), shieldCap:si.cap, weekXp,
     aura:auraColor() || null, pet:(() => { const id = shopEq().pet; return id && shopItem(id) ? petName(id) : null; })(), petLv:(() => { const id = shopEq().pet; return id && shopItem(id) ? petLv(id) : null; })(),
-    week:weekDays.map(iso => ({d:fromYmd(iso).toLocaleDateString(undefined, {weekday:'narrow'}), k:calKind(iso, t, done, wplan, miss), t:iso === t})),
+    week:weekDays.map(iso => ({d:fromYmd(iso).toLocaleDateString(undefined, {weekday:'narrow'}), k:calKind(iso, t, done, wplan, miss), t:iso === t, i:iso})),
+    wv:2, who:PROFILES.active || '', ...widgetMore(t, ws),
     weekDone:weekDays.filter(iso => done[iso]).length, weekGoal:weekGoal(),
-    pr:pr ? `${LIFTS[pr.lift] || pr.lift} ${fmt(pr.val)} ${pr.unit}` : null, prDate:pr ? fromYmd(pr.iso).toLocaleDateString(undefined, {month:'short', day:'numeric'}) : null};
+    pr:pr ? `${LIFTS[pr.lift] || pr.lift} ${fmt(pr.val)} ${pr.unit}` : null, prv:pr ? `${fmt(pr.val)} ${pr.unit}` : null, prDate:pr ? fromYmd(pr.iso).toLocaleDateString(undefined, {month:'short', day:'numeric'}) : null};
 }
-// Pictures: the hero sprite (Today's workout, lock screen) and the hero on their stage (Hero card), sent only when they change
+// The rest of what widgets can show: quests, the rival race, the pet, every max, the boss, seasons and stages. Each part
+// stands alone, so one that can't be worked out is left out instead of blanking the widget.
+function widgetMore(t, ws){
+  const o = {}, part = (k, f) => { try { const v = f(); if (v != null) o[k] = v; } catch (e) {} }, eq = shopEq(), pet = eq.pet && shopItem(eq.pet) ? eq.pet : null;
+  part('grind', () => window.TA_SHOP ? TA_SHOP.state().coins : null);
+  part('last', () => (S.log.find(l => l.iso) || {}).iso || '');
+  part('flair', () => flairsOn().length > 0);
+  part('stages', () => STAGES.filter(stageOpen).map(n => ({n, f:stageFile(n)})));
+  part('petInfo', () => { if (!pet) return null; const L = petLv(pet), a = petLvPts(L), b = petLvPts(L + 1), p = petPts(pet);
+    return {form:PET_FORMS[petForm(pet)][1], pct:L >= PET_MAX ? 1 : Math.max(0, Math.min(1, (p - a) / (b - a))), next:L >= PET_MAX ? 'Max level' : `${Math.max(1, b - p)} set${b - p <= 1 ? '' : 's'} to Lv ${L + 1}`}; });
+  part('boss', () => { const b = window.TA_BOSSES && arcFoeNow(); return b ? {n:bossTitle(b)} : null; });
+  part('checks', () => { const m = {}; for (let i = 0; i < 8; i++){ const d = addDays(t, i); m[d] = checksFor(d).map(id => { const c = CHECK_Q.find(x => x.id === id); return {id, t:CHECK_SHORT[id] || c.text, x:c.xp, g:questGrind(c.xp, true), d:checkPaid(d, id)}; }); } return m; });
+  part('quests', () => questList().filter(q => !q.check).map(q => ({t:q.text, x:q.xp, g:q.grind, d:q.done, k:q.daily ? t : '', v:q.daily ? (q.done ? 1 : 0) : q.val, of:q.daily ? 1 : q.goal})));
+  part('wk', () => ws);
+  part('race', () => { if (!S.prefs.story) return null; const r = raceNow(), rec = S.raceRec || {w:0, l:0}; return {n:r.rv.replace('Rival ', ''), c:speakerColor(r.rv), me:weekNums(r.ws).wx, to:r.target, ws:r.ws, w:rec.w || 0, l:rec.l || 0, g:RACE_GRIND}; });
+  part('maxes', () => Object.keys(LIFTS).map(l => { const H = S.history.filter(h => h.lift === l && h.iso && h.val > 0).slice(0, 10).reverse(), v = bestMax(l); return v > 0 && H.length ? {id:l, v, u:S.unit, h:H.map(h => Math.round(inMyUnit(h.val, h.unit || S.unit) * 10) / 10), d:fromYmd(H[H.length - 1].iso).toLocaleDateString(undefined, {month:'short', day:'numeric'})} : null; }).filter(Boolean));
+  part('events', () => evList().map(e => ({n:e.name, a:e.from, b:e.to, fx:e.fx, c:e.c1, c2:e.c2})));
+  return o;
+}
 // An SVG string as a picture for a canvas (backdrops). CSS variables and animations don't reach inside, so fonts are spelled out.
 const svgImg = svg => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null);
   im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" ')
     .replace(/var\(--display\)/g, "'Arial Black',Impact,sans-serif").replace(/var\(--label\)/g, 'Arial,sans-serif')); });
 const imgOf = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
-async function widgetPics(){
-  const g = S.hero.gender, i = formIdx(), {style, acc} = S.hero[g], look = wornLook(g), stage = heroStage(S), eq = shopEq(), pet = eq.pet && shopItem(eq.pet) ? eq.pet : '';
-  const fl = flairsOn(), aura = auraColor(), pf = pet ? petForm(pet) : 0, petSrc = pet ? petIcon(pet) : '';
-  const key = [g, RANKS[i].k, lookKey(look, style, acc), stage, pet, pf, petSrc.length, fl.join(','), aura || '', (L => fl.map(id => flairSVG(id, L[id]).length).join(','))(layoutFlairs(fl))].join('|');
-  if (key === widgetPicKey) return null;
-  const fr = await spriteFrames(g, RANKS[i].k, look, style, acc), bmp = fr && fr[0] && fr[0].bmp; if (!bmp) return null;
-  const hero = document.createElement('canvas'); hero.width = bmp.width + 24; hero.height = bmp.height + 24; const h = hero.getContext('2d');
-  const glow = (ctx, x, y, w, ht, s) => { if (!aura) return; ctx.save(); ctx.shadowColor = aura;   // the same glow the app puts round an aura (2px and 7px)
-    for (const b of [7, 2]){ ctx.shadowBlur = b * 2 * s; ctx.drawImage(bmp, x, y, w, ht); } ctx.restore(); };
-  h.imageSmoothingEnabled = false; glow(h, 12, 12, bmp.width, bmp.height, 1); h.drawImage(bmp, 12, 12);
-  // The Hero card: stage, backdrops, the hero (with aura) and the pet at its form's size, like the Today banner
-  const W = 320, card = document.createElement('canvas'); card.width = card.height = W; const c = card.getContext('2d');
-  c.fillStyle = '#15111f'; c.fillRect(0, 0, W, W);
-  try { if (window.TA_STAGEFX) TA_STAGEFX.draw(card, stage, 4); } catch (e) {}
-  if (fl.length){ const lay = layoutFlairs(fl), fh = Math.round(W * 130 / 200);
-    for (const id of fl){ const im = await svgImg(flairSVG(id, lay[id])); if (im){ c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 2; c.drawImage(im, 0, W - fh, W, fh); c.restore(); } } }
-  const hh = 262, hw = Math.round(bmp.width * hh / bmp.height), hx = Math.round((W - hw) / 2), hy = W - hh - 6, s = hh / bmp.height;
-  c.imageSmoothingEnabled = false;
-  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(W / 2, W - 9, hw * .34, 7, 0, 0, Math.PI * 2); c.fill();   // floor shadow
-  glow(c, hx, hy, hw, hh, s); c.drawImage(bmp, hx, hy, hw, hh);
-  if (pet){ const im = await imgOf(petSrc);
-    if (im){ const ps = Math.round(70 * [1, 1.08, 1.16, 1.24][pf] || 70), px = W - ps - 8, py = W - ps - 8;
-      c.fillStyle = 'rgba(0,0,0,.38)'; c.beginPath(); c.ellipse(px + ps / 2, W - 10, ps * .3, 5, 0, 0, Math.PI * 2); c.fill();
-      c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 2; c.drawImage(im, px, py, ps, ps); c.restore();
-      if (pf === 3){ c.fillStyle = '#ffe680'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('✦', px + ps - 2, py + 10); } } }
-  widgetPicKey = key;
-  return {hero:hero.toDataURL('image/png').split(',')[1], card:card.toDataURL('image/png').split(',')[1]};
+// Pictures for the widgets, as separate layers the phone stacks itself (stage, backdrops, hero, pet), so a widget can
+// show another stage or pose without the app open. Sent one at a time, and only when they change.
+const HERO_POSE = {   // how the hero stands: after a workout, on a rest day, on a boss day, and when the streak is at risk
+  flex:{y:3, hl:[-28, -21], hr:[28, -21], fl:[-9, 0], fr:[9, 0], breath:1, head:-.03, kl:.6, kr:.6}, rest:{y:1, hip:.04, tilt:-.04, hl:[2, 37], hr:[-2, 37], fl:[-3, 0], fr:[9, 0], head:.05, nod:1},
+  fire:{y:9, yaw:.6, lean:.05, turn:.8, hl:[27, -9], hr:[35, -7], fl:[-16, 0], fr:[14, 0], kl:.6, kr:.8, el:.8, er:.8}, worry:{y:4, lean:-.05, tilt:.05, hl:[2, 37], hr:[-4, -20], head:.1, fl:[-1, 0], fr:[3, 0], er:.8}};
+const b64of = (c, type, q) => c.toDataURL(type || 'image/png', q).split(',')[1];
+// Little pixel signs beside the hero's head, so each mood reads at a glance
+function moodMark(c, mood){
+  const px = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h); };
+  if (mood === 'rest') for (const [x, y, s] of [[134, 48, 3], [150, 30, 4], [170, 8, 5]]){ for (const [o, f] of [[2, '#1a1330'], [0, '#bfe0ff']]){ px(x + o, y + o, s * 4, s, f); px(x + s * 2 + o, y + s + o, s, s, f); px(x + s + o, y + s * 2 + o, s, s, f); px(x + o, y + s * 3 + o, s * 4, s, f); } }
+  if (mood === 'worry'){ px(73, 44, 4, 4, '#1a1330'); px(71, 48, 8, 10, '#1a1330'); px(74, 46, 2, 4, '#9fe0ff'); px(72, 50, 6, 7, '#5fb3ff'); px(73, 51, 2, 3, '#eaf8ff'); px(134, 22, 6, 18, '#ff5d73'); px(134, 44, 6, 6, '#ff5d73'); }
+  if (mood === 'flex') for (const [x, y, s] of [[26, 34, 4], [170, 26, 5], [150, 6, 3], [44, 10, 3]]){ px(x - s * 2, y, s * 5, s, '#f0c94a'); px(x, y - s * 2, s, s * 5, '#f0c94a'); px(x, y, s, s, '#fffbe0'); }
+  if (mood === 'fire') for (const [x, y, s] of [[34, 190, 4], [22, 206, 5], [166, 196, 4], [178, 208, 5], [46, 214, 4], [156, 216, 4]]){ px(x, y - s * 3, s, s, '#ffe680'); px(x - s, y - s * 2, s * 2, s * 2, '#ff8a3d'); px(x - s, y, s * 3, s * 2, '#ff5d3a'); px(x, y, s, s, '#ffe680'); }
 }
+async function heroPics(put){
+  const g = S.hero.gender, i = formIdx(), {style, acc} = S.hero[g], look = wornLook(g), aura = auraColor();
+  const fr = await spriteFrames(g, RANKS[i].k, look, style, acc), bmp = fr && fr[0] && fr[0].bmp; if (!bmp) throw new Error('no hero');
+  const W = 200, H = 232, rig = window.TA_RIG ? await TA_RIG.make(g, RANKS[i].k, look, style, acc).catch(() => null) : null;
+  for (const mood of ['', 'flex', 'rest', 'fire', 'worry']){
+    const body = document.createElement('canvas'); body.width = W; body.height = H; const b = body.getContext('2d'); b.imageSmoothingEnabled = false;
+    if (mood && rig) rig.draw(b, W / 2, H - 13, HERO_POSE[mood], {face:{flex:'grin', rest:'blink', fire:'strain'}[mood]}); else b.drawImage(bmp, (W - bmp.width) / 2, H - 8 - bmp.height);
+    const out = document.createElement('canvas'); out.width = W; out.height = H; const c = out.getContext('2d');
+    if (aura){ c.save(); c.shadowColor = aura; for (const r of [7, 2]){ c.shadowBlur = r * 2; c.drawImage(body, 0, 0); } c.restore(); }   // the glow the app puts round an aura
+    c.drawImage(body, 0, 0); if (mood) moodMark(c, mood);
+    await put(`hero${mood ? '-' + mood : ''}.png`, b64of(out));
+  }
+}
+async function flairPic(put, fl){
+  const c = document.createElement('canvas'); c.width = fl.length ? 320 : 1; c.height = fl.length ? 208 : 1;
+  if (fl.length){ const lay = layoutFlairs(fl), x = c.getContext('2d'); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 2;
+    for (const id of fl){ const im = await svgImg(flairSVG(id, lay[id])); if (im) x.drawImage(im, 0, 0, 320, 208); } }
+  await put('flair.png', b64of(c));
+}
+// Every stage you can stand on, for the widget's own Background choice
+const stageOpen = n => (!PREM_STAGES.has(n) || isPremium()) && curLevel() >= (stageLv(n) || 0);
+const stageFile = n => `stage-${n.toLowerCase().replace(/ /g, '-')}.jpg`;
+const picOf = async src => { const im = await imgOf(src); if (!im) return null; const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); return b64of(c); };
+const WPIC_V = 2;   // raise it when any widget picture is drawn differently, so phones get the new ones
+async function widgetPics(nx){
+  let have = []; try { have = ((await nx.havePics()) || {}).names || []; } catch (e) {}
+  const KEYS = 'ta-wpics', was = (() => { try { return JSON.parse(localStorage.getItem(KEYS)) || {}; } catch (e) { return {}; } })(); let sent = 0;
+  const put = async (name, b64) => { if (b64){ await nx.putPic({name, data:b64}); sent++; } };
+  const job = async (id, key, first, run) => { key = WPIC_V + '|' + key; if (was[id] === key && have.includes(first)) return;
+    try { await run(); was[id] = key; try { localStorage.setItem(KEYS, JSON.stringify(was)); } catch (e) {} } catch (e) {} };
+  const g = S.hero.gender, i = formIdx(), {style, acc} = S.hero[g], eq = shopEq(), pet = eq.pet && shopItem(eq.pet) ? eq.pet : '', fl = flairsOn();
+  await job('hero', [g, RANKS[i].k, lookKey(wornLook(g), style, acc), auraColor() || ''].join('|'), 'hero-worry.png', () => heroPics(put));
+  const L = layoutFlairs(fl); await job('flair', fl.map(id => id + flairSVG(id, L[id]).length).join(','), 'flair.png', () => flairPic(put, fl));
+  if (pet) await job('pet', pet + petForm(pet), 'pet-sleep.png', async () => { for (const m of ['hyped', 'happy', 'bored', 'sleep']){ const u = petArt(pet, petForm(pet), m) || shopItem(pet).icon; await put(`pet-${m}.png`, await picOf(u)); } });
+  const foe = window.TA_BOSSES ? arcFoeNow() : null;
+  if (foe) await job('boss', foe.id, 'boss.png', async () => { const im = await imgOf(foe.sheet); if (!im) throw new Error('no boss'); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth / foe.frames); c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); await put('boss.png', b64of(c)); });
+  if (S.prefs.story){ const rv = raceNow().rv; await job('rival', rv, 'rival.png', async () => { const u = window.TA_PORTRAITS && (TA_PORTRAITS.url(picName(rv)) || TA_PORTRAITS.url(rv)); if (!u) throw new Error('no face'); await put('rival.png', await picOf(u)); }); }
+  const mine = heroStage(S), order = STAGES.filter(stageOpen).sort((a, b) => (b.toLowerCase() === mine) - (a.toLowerCase() === mine));   // yours first
+  for (const n of order) await job('st:' + n, '', stageFile(n), async () => { const c = document.createElement('canvas'); c.width = c.height = 320; if (!window.TA_STAGEFX || !TA_STAGEFX.draw(c, n.toLowerCase(), 4)) { if (!TA_STAGEFX.scene(n.toLowerCase())) throw new Error('no stage'); } await put(stageFile(n), b64of(c, 'image/jpeg', .9)); });
+  return sent;
+}
+let widgetBusy = false, widgetAgain = false;
 async function widgetSync(){
   const nx = taNx(); if (!nx || !KEY) return;
-  try { const json = JSON.stringify(widgetData()), pics = await widgetPics();
-    if (json === widgetLast && !pics) return; widgetLast = json;
-    await nx.setWidget(Object.assign({json}, pics || {})); } catch (e) { widgetPicKey = ''; }
+  if (widgetBusy){ widgetAgain = true; return; }   // one at a time: the first one after an update sends many pictures
+  widgetBusy = true;
+  try { const json = JSON.stringify(widgetData()); if (json !== widgetLast){ await nx.setWidget({json}); widgetLast = json; }   // the numbers first, they're quick
+    if (S.onboarded && await widgetPics(nx)) await nx.setWidget({json}); } catch (e) { widgetLast = ''; }
+  widgetBusy = false; if (widgetAgain){ widgetAgain = false; widgetSoon(); }
+}
+// Daily check-ins ticked off on the widget: pay them here, once each, for the day they were ticked
+async function widgetChecks(){
+  const nx = taNx(); if (!nx || !KEY || !profileChosen || !S.onboarded || wk || !document.getElementById('gate').hidden) return;   // not mid-workout: they wait on the phone
+  let got = []; try { got = ((await nx.takeChecks({who:PROFILES.active})) || {}).list || []; } catch (e) { return; }
+  const t = todayIso(), old = S.xp; let n = 0, xp = 0, gr = 0;
+  for (const {day, id} of got){ const c = CHECK_Q.find(x => x.id === id); if (!c || !/^\d{4}-\d\d-\d\d$/.test(day) || day > t || day < addDays(t, -7) || !checksFor(day).includes(id)) continue;
+    if (!markCheck(day, id)) continue; n++; xp += c.xp; gr += questGrind(c.xp, true); }
+  if (!n){ if (got.length) widgetSoon(); return; }
+  S.xp += xp; if (window.TA_SHOP) TA_SHOP.addCoins(gr); save(); render(); buzz('success');
+  toast(`${n} check-in${n === 1 ? '' : 's'} from your widget · +${xp} XP · +${gr} Grind`); rankCheck(old); widgetSync();
 }
 // The lock screen workout: the sets still to do, in the order the app will run them, so "Log set" works without the app open
 const restSecs = (e, s) => { const sec = restFor(e, s); return !sec || !S.prefs.restAuto ? 0 : Math.max(15, Math.round(sec * S.prefs.restScale / 15) * 15); };
@@ -10064,7 +10163,7 @@ function liveQueue(plan){
     for (const s of e.sets){ if (setDone(s)) continue;
       const mine = s === nx, w = e.weighted ? (mine ? Math.max(0, +dr.w || 0) : e.lift ? s.weight : +dr.w || 0) : 0, r = mine ? Math.max(1, Math.round(+dr.r || s.reps)) : s.reps;
       q.push({key:s.key, ex:e.name, n:e.sets.indexOf(s) + 1, of:e.sets.length, w, r, rest:restSecs(e, s),
-        load:e.weighted ? `${fmt(w)} ${S.unit} × ${r}${s.amrap ? '+' : ''}` : `${r}${s.amrap ? '+' : ''}${unitShort(e.unit) || (r === 1 ? ' rep' : ' reps')}`}); } }
+        load:e.weighted && w > 0 ? `${fmt(w)} ${S.unit} × ${r}${s.amrap ? '+' : ''}` : `${r}${s.amrap ? '+' : ''}${unitShort(e.unit) || (r === 1 ? ' rep' : ' reps')}`}); } }
   return q;
 }
 function liveSoon(){ if (!wk || !taNx()) return; clearTimeout(liveT); liveT = setTimeout(liveSync, 400); }
@@ -10076,7 +10175,7 @@ function liveSync(){
     const k = JSON.stringify(o); if (k === liveLast) return; liveLast = k; liveOn = true;
     nx.live(o).catch(() => {}); } catch (e) {}
 }
-function liveEnd(){ clearTimeout(liveT); liveLast = ''; if (!liveOn) return; liveOn = false; const nx = taNx(); if (nx) nx.liveEnd().catch(() => {}); }
+function liveEnd(){ clearTimeout(liveT); liveLast = ''; liveOn = false; const nx = taNx(); if (nx) nx.liveEnd().catch(() => {}); }
 // Sets logged with the lock screen's Log set button: count them here, then pick the rest timer back up
 async function liveTake(){
   const nx = taNx(); if (!nx || !KEY) return;
@@ -10097,19 +10196,27 @@ async function liveTake(){
   toast(`${n} set${n === 1 ? '' : 's'} logged from your lock screen.`);
 }
 // A widget opened the app: go where it points (Today, the workout, the calendar)
+let widgetTo = '';   // a widget tap waiting for the player to pick a profile
 function widgetOpen(to){
-  if (!['workout', 'calendar', 'home'].includes(to)) return;
+  if (!['workout', 'calendar', 'home', 'quests', 'race', 'pet', 'maxes'].includes(to)) return;
   if (tsx) closeTitle('train');
-  if (!profileChosen) return;   // choosing whose training this is comes first
+  if (!profileChosen){ widgetTo = to; return; }   // choosing whose training this is comes first; useProfile carries on
+  if (!S.onboarded || !document.getElementById('gate').hidden) return;   // still setting up, or in the middle of a boss fight
+  if (settingsOpen()) document.querySelector('[data-act=closeSettings]')?.click();
   if (to === 'workout'){ if (wk) return; if (tab !== 'today'){ tab = 'today'; render(true); } setTimeout(() => document.querySelector('[data-act="startWk"]')?.click(), 350); return; }
-  const want = to === 'calendar' ? 'calendar' : 'today'; if (tab !== want && !wk){ tab = want; render(true); }
+  if (wk) return;   // a workout is open: stay in it
+  const want = to === 'calendar' ? 'calendar' : to === 'maxes' ? 'progress' : 'today'; if (to === 'maxes') progTab = 'maxes';
+  if (tab !== want || to === 'maxes'){ tab = want; render(true); }
+  if (to === 'pet'){ const id = shopEq().pet; if (id && shopItem(id)) setTimeout(() => { const d = document.getElementById('petCard'); if (!d.open && !wk) openPetCard(id); }, 350); }
+  if (to === 'quests' || to === 'race') setTimeout(() => document.querySelector(to === 'race' ? '#view .race' : '#view .quest')?.scrollIntoView({block:'center', behavior:reduceMotion ? 'auto' : 'smooth'}), 350);
 }
 function widgetInit(){
   const nx = taNx(); if (!nx) return;
   try { nx.addListener('logged', () => liveTake()); nx.addListener('open', e => widgetOpen(e && e.to)); } catch (e) {}
-  nx.takeOpen().then(r => r && r.to && setTimeout(() => widgetOpen(r.to), 600)).catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (document.hidden) widgetSync(); else { liveTake(); widgetSoon(); } });
-  liveTake(); widgetSoon();
+  const opened = ms => nx.takeOpen().then(r => r && r.to && setTimeout(() => widgetOpen(r.to), ms)).catch(() => {}); opened(600);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) widgetSync(); else { opened(0); liveTake().then(widgetChecks); widgetSoon(); } });
+  widgetChecks(); liveTake().then(() => { if (!wk) liveEnd(); });   // a card left over from a workout that was cut off (it comes back when you resume)
+  widgetSoon();
 }
 // Vibration, unless it is turned off in Settings. iPhones ignore the web's navigator.vibrate, so the App Store app
 // plays Apple's haptics instead (Capacitor Haptics plugin). p is a length in ms, an on/off pattern [on, off, on ...],
@@ -10175,7 +10282,8 @@ document.addEventListener('click', e => {
   if (a !== 'delArc') deleteArmed = null;
   // Leaving an arc mid-way resets your place in it, so ask for a second tap
   if (a !== 'restartArc') restartArmed = null;
-  if (a === 'tab'){ if (shopUi) closeShop(); tab = t.dataset.tab; render(true); window.scrollTo(0, 0); }
+  if (a === 'tab'){ if (shopUi) closeShop(); tab = t.dataset.tab; if (tab === 'maxes'){ tab = 'progress'; progTab = 'maxes'; }   // Maxes is a page of Progress
+    render(true); window.scrollTo(0, 0); }
   else if (a === 'check'){
     // Toggle in place so the check icon can animate and focus stays put
     const k = t.dataset.key, on = !S.done[k];
@@ -10213,8 +10321,8 @@ document.addEventListener('click', e => {
   else if (a === 'startWkPlain'){ if (!dupGate(openWorkout)) openWorkout(); }
   else if (a === 'checkQuest'){   // daily check-ins are on your honor: tap when you've done it
     ensureQuests(); const id = t.dataset.v, c = CHECK_Q.find(x => x.id === id), k = `${S.q.day}:${id}`;
-    if (!c || S.q.claimed[k] || !S.q.checks.includes(id)) return;
-    const old = S.xp, g = questGrind(c.xp, true); S.q.claimed[k] = 1; S.xp += c.xp; if (window.TA_SHOP) TA_SHOP.addCoins(g);
+    if (!c || S.q.claimed[k] || !S.q.checks.includes(id) || !markCheck(S.q.day, id)) return;
+    const old = S.xp, g = questGrind(c.xp, true); S.xp += c.xp; if (window.TA_SHOP) TA_SHOP.addCoins(g);
     save(); render(); sfx('quest'); buzz('success'); toast(`Quest done: ${c.text} · +${c.xp} XP · +${g} Grind`); rankCheck(old);
   }
   else if (a === 'lock'){
@@ -10253,6 +10361,12 @@ document.addEventListener('click', e => {
   else if (a === 'histMore'){ histShow += 12; render(); }
   else if (a === 'lorePlay') lorePlay(+t.dataset.v);
   else if (a === 'castOpen') castOpen(t.dataset.v);
+  else if (a === 'gameOpen') TA_GAMES.open(t.dataset.v);
+  else if (a === 'gameQuit') TA_GAMES.quit();
+  else if (a === 'gameAgain') TA_GAMES.again();
+  else if (a === 'gameClose') TA_GAMES.close();
+  else if (a === 'gameWall') TA_GAMES.wall();
+  else if (a === 'gameTest' && SHOW_TEST_TOOLS) TA_GAMES.test();
   else if (a === 'progTab'){ progTab = t.dataset.v; render(); const tb = document.querySelector('.prog-tabs'); if (tb && tb.getBoundingClientRect().top < 0) tb.scrollIntoView({block:'start'}); }
   else if (a === 'coachYes' || a === 'coachNo'){ const N = S.coachNotes || [], n = N[+t.dataset.i]; if (!n) return; N.splice(+t.dataset.i, 1);
     if (a === 'coachYes'){ S.tmAdd[n.lift] = (S.tmAdd[n.lift] || 0) + n.d; toast(`${LIFTS[n.lift]} working weights ${n.d > 0 ? '+' : '−'}${fmt(Math.abs(n.d))} ${S.unit}.`); } save(); render(); }
@@ -10468,6 +10582,7 @@ function spriteBase(g, k){
   const set = GENDERS[g].ranks, src = (set[k] || set.F).src;
   return BASES[g + k] || (BASES[g + k] = decodeApng(src).then(dec => {
     const maps = partMaps(dec, RANKS.findIndex(r => r.k === k) >= 6, GENDERS[g].hairZone);
+    if (g === 'female' && k === 'A') steadyBelt(dec, maps);
     if (GENDERS[g].slim) slimArms(dec, maps, RANKS.findIndex(r => r.k === k));
     // Average lightness of each part, so a picked color lands on the part's middle shade
     const sum = new Array(9).fill(0), n = new Array(9).fill(0), d = dec.frames[0].data.data, pantsL = [];
@@ -10477,9 +10592,11 @@ function spriteBase(g, k){
     // down, so every outfit's pants came out pale grey there. On one-tone pants the two are the same.
     if (pantsL.length){ pantsL.sort((a, b) => a - b); mean[5] = pantsL[pantsL.length >> 1]; }
     // How far the idle bob has pushed each frame down, so new hair moves with the head
-    return {dec, maps, heads:headOffsets(dec, maps), bodies:bodyOffsets(dec, maps), ext:rowExtents(dec, maps), ramp:hairRampOf(dec, maps[0]), mean};
+    return {dec, maps, heads:headOffsets(dec, maps), bodies:bodyOffsets(dec, maps), ext:rowExtents(dec, maps), ramp:hairRampOf(dec, maps[0]), mean, g, ri:RANKS.findIndex(r => r.k === k), aura:auraOf(dec, maps[0])};
   }));
 }
+// The glow's main color (S-Rank and up), for gems and trim
+function auraOf(dec, map){ const d = dec.frames[0].data.data, seen = new Map(); map.forEach((t, p) => { if (t === 8){ const k = d[p * 4] << 16 | d[p * 4 + 1] << 8 | d[p * 4 + 2]; seen.set(k, (seen.get(k) || 0) + 1); } }); const top = [...seen].sort((a, b) => b[1] - a[1])[0]; return top && top[1] > 40 ? [top[0] >> 16, top[0] >> 8 & 255, top[0] & 255] : null; }
 // One frame with headroom added above, the chosen hairstyle painted in, then recolored
 function styledFrame(b, i, style, look, accs = [], cape = null){
   const img = new ImageData(SPRITE_W, SPRITE_H), map = new Uint8Array(SPRITE_W * SPRITE_H);
@@ -10488,7 +10605,8 @@ function styledFrame(b, i, style, look, accs = [], cape = null){
   for (const a of accs) paintAcc(img, map, a, b.ext, a.anchor === 'head' ? b.heads[i] : b.bodies[i]);
   if (cape) paintCape(img, map, cape, b.ext, b.bodies[i]);
   const mean = cape ? Object.assign([...b.mean], {7:cape.mean}) : b.mean;
-  return recolor(img, map, mean, look);
+  const finish = data => window.TA_DETAIL ? TA_DETAIL(data, map, {ri:b.ri, female:b.g === 'female', head:b.heads[i], body:b.bodies[i], base:b.dec.frames[i].data.data, aura:b.aura, garb:look.garb, frame:i}) : data;   // muscles, hair strands, folds and rank gear
+  return recolor(img, map, mean, look, finish);
 }
 // Capes: the art only wears one from S-Rank up. On the ranks below, a bought cape is the S-Rank cape's shape,
 // fitted row by row to this body (same overhang past the shoulders and legs) and drawn behind it.
@@ -10517,7 +10635,7 @@ function paintCape(img, map, cape, ext, off){
     for (let q = W; q < map.length - W; q++) if (map[q] === 7 && d[q * 4 + 3] === 255){ let n = 0; for (const o of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (map[q + o] === 7) n++; if (n < 3) drop.push(q); }
     for (const q of drop){ d[q * 4 + 3] = 0; map[q] = 0; } }
 }
-const recolor = (src, map, mean, look) => createImageBitmap(paintSole(smoothShoulders(pantsDetail(jerseyNum(blendHem(clothDetail(crewNeck(paintGarb(recolorData(src, map, mean, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look));
+const recolor = (src, map, mean, look, finish = x => x) => createImageBitmap(finish(paintSole(smoothShoulders(pantsDetail(jerseyNum(blendHem(clothDetail(crewNeck(paintGarb(recolorData(src, map, mean, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look), map, look)));
 // Shared by the three passes below: the garment's tags, its trim color, and color helpers on the image
 function garbKit(img, map, look){
   const W = img.width, H = img.height, d = img.data, G = garbGeo(map, W, H); if (!G) return null;
@@ -11081,6 +11199,13 @@ function spriteFrames(g, k, look, style, acc = {}){
       .then(bmps => bmps.map((bmp, i) => ({bmp, delay:b.dec.frames[i].delay})))));
   }
   return RENDERS.get(key);
+}
+// Just the first frame, for the games: they move the body themselves, so drawing the whole idle animation was wasted work
+async function spriteStill(g, k, look, style, acc = {}){
+  const key = g + '|' + k + '|' + lookKey(look, style, acc);
+  if (RENDERS.has(key)) return (await RENDERS.get(key))[0].bmp;
+  const [b, accs, cape] = await Promise.all([spriteBase(g, k), equippedArt(g, acc), look.cape && RANKS.findIndex(r => r.k === k) < 6 ? capeArt(g) : null, iconPx(String(look.garb || '').split('|')[3])]);
+  return styledFrame(b, 0, style, look, accs, cape);
 }
 const players = {};
 function setSprite(id, i, g){

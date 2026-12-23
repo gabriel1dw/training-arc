@@ -1,5 +1,5 @@
-// Training Arc service worker (built by build-app.ps1, version 20261222-221945)
-const VERSION = 'ta-20261222-221945';
+// Training Arc service worker (built by build-app.ps1, version 20261223-001559)
+const VERSION = 'ta-20261223-001559';
 const CORE = [
   'index.html',
   'css/app.css',

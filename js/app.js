@@ -9326,7 +9326,7 @@ const TOURS = {
     {sel:'.quests', t:'Quests', x:'Small daily and weekly goals (stretch, drink water, finish your sets) for bonus XP and Grind.'},
     {sel:'.tabs [data-tab=calendar]', t:'Calendar', x:'Which days you train, what you did, and your streak.'},
     {sel:'.tabs [data-tab=arcs]', t:'Arcs', x:'Arcs are training plans, like seasons of a show. Pick one that fits your goal. You can switch anytime.'},
-    {sel:'.tabs [data-tab=games]', t:'Games', x:'Short games you play as your own hero. Every workout earns tickets to play, and training makes your hero better at them.'},
+    {sel:'.tabs [data-tab=games]', t:'Dream Gym', x:'Build your own gym, make friends with the members and grow it into the best in town. Your real workouts help it earn more.'},
     {sel:'.tabs [data-act=shop]', t:'Shop', x:'Workouts pay Grind, big wins pay Glory. Spend them on outfits, pets, auras and titles. No real money.'},
     {sel:'.tabs [data-tab=progress]', t:'Progress', x:'Your stats, rewards and history. Your maxes are here too: the most you can lift one time. Guesses are fine, and the app adjusts as you get stronger.'},
     {sel:'#todayRv', t:'Friends & Rivals', x:'Add friends to cheer each other on, or rivals to race in weekly showdowns.'},
@@ -10029,8 +10029,8 @@ function finish(){
 }
 // iPhone widgets and the workout Live Activity (lock screen and Dynamic Island). Only in the App Store app, and only
 // once its build carries our TAWidgets plugin (native/ in the iOS repo); the website and older builds skip all of it.
-const taNx = () => { try { return isNativeApp() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('TAWidgets') ? Capacitor.Plugins.TAWidgets : null; } catch (e) { return null; } };
-let widgetT = null, widgetLast = '', liveT = null, liveLast = '', liveOn = false;
+function taNx(){ try { return isNativeApp() && Capacitor.isPluginAvailable && Capacitor.isPluginAvailable('TAWidgets') ? Capacitor.Plugins.TAWidgets : null; } catch (e) { return null; } }   // hoisted: a profile whose save went missing is saved again while the app is still loading
+var widgetT = null, widgetLast = '', liveT = null, liveLast = '', liveOn = false;
 function widgetSoon(){ if (!taNx()) return; clearTimeout(widgetT); widgetT = setTimeout(widgetSync, 1500); }
 const rankHex = k => (getComputedStyle(document.documentElement).getPropertyValue('--rank-' + String(k).toLowerCase()) || '').trim() || '#f0c94a';
 // What the widgets show: hero and level, the next 8 days of workouts (so Today's workout stays right without the

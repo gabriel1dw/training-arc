@@ -1,11 +1,11 @@
-// Training Arc service worker (built by build-app.ps1, version 20261226-141608)
-const VERSION = 'ta-20261226-141608';
+// Training Arc service worker (built by build-app.ps1, version 20261229-100109)
+const VERSION = 'ta-20261229-100109';
 const CORE = [
   'index.html',
-  'css/app.css',
-  'js/bosses.js',
-  'js/shop.js',
-  'js/app.js',
+  'css/app-af317c68.css',
+  'js/bosses-a5a6f4a5.js',
+  'js/shop-c3c08ccb.js',
+  'js/app-0afb4ee9.js',
   'fonts/ui.css',
   'manifest.webmanifest',
   'icons/icon-192.png',
@@ -26,7 +26,6 @@ const CORE = [
   'fonts/files/qILuG22Tv1rIsaQ6sD6T4bWGwqEH09ARfQDSriqrL_bc1IGt70DTgVxC0yBmCt8VyyJ5XUG8_49c3zCl8JiVAPWHCAM8_skey_82994e245a1cc281_v_v19'
 ];
 const LATER = [
-  '_oldcss.txt',
   'art/hero-f-01.png',
   'art/hero-f-02.png',
   'art/hero-f-03.png',

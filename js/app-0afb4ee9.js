@@ -2246,8 +2246,6 @@ function maxOut(g){
   for (const b of Object.keys(D.drops || {})){ wins[b] = 5; sets2[b] = true; }
   S.shop = {coins:99999, gems:9999, owned:Object.keys(D.items), equipped:{}, bossWins:wins, bossSets:sets2, workouts:log.length, nightWorkouts:[]};
   TA_SHOP.bind();
-  // the Dream Gym too: top level, every place owned, a full building and money for the rest
-  if (window.TA_GYM && TA_GYM.maxGym){ if (!S.arcade || typeof S.arcade !== 'object' || Array.isArray(S.arcade)) S.arcade = {}; S.arcade.gym = TA_GYM.maxGym(); }
   save();
 }
 
@@ -2462,7 +2460,7 @@ function payHTML(pay){
   return `<div class="wk-panel wk-gains wk-pay"><p class="wk-gains-h">Grind &amp; Glory</p>
     <p class="pay-big num"><img src="${D.coinIcon}" alt="">+${fmt(pay.coins)} Grind${pay.gems ? `<img src="${D.gemIcon}" alt="">+${fmt(pay.gems)} Glory` : ''}</p>
     ${[...pay.coinParts.map(([l, v]) => [l, `+${fmt(v)} Grind`]), ...pay.gemParts.map(([l, v]) => [l, `+${fmt(v)} Glory`])].map(([l, v]) => `<p>${l} <b>${v}</b></p>`).join('')}
-    ${pay.tix ? `<p>Games tab <b>+${pay.tix} ticket${pay.tix === 1 ? '' : 's'}</b></p>` : ''}
+    ${pay.club ? `<p>${pay.club} <b>New in your clubhouse</b></p>` : ''}
     <p class="wk-gains-f">${pay.night ? 'You trained after dark: the Night Market is open.' : 'Spend it in the Shop tab.'}</p></div>`;
 }
 // Item art comes from the item packs; the app only adds its Grind and Glory tokens once the catalog loads
@@ -2544,6 +2542,7 @@ function load(){
 function normalize(s){
   for (const k of ['unit', 'pos', 'maxes', 'xp', 'log', 'history', 'done', 'hero']) if (s[k] == null) s[k] = clone(DEFAULT[k]);   // a damaged save still opens
   if (!s.startedOn) s.startedOn = todayIso();
+  if (!s.club || typeof s.club !== 'object' || Array.isArray(s.club)) s.club = {got:[], out:{}};   // the clubhouse: what you earned and where it stands
   // Boss gates are fought in order and only count once beaten; ranks no longer wait on them (XP banked behind a gate is paid out)
   if (!s.shop || typeof s.shop !== 'object' || typeof s.shop.coins !== 'number' || !Array.isArray(s.shop.owned)) s.shop = null;   // the wallet; new ones get the welcome gift
   if (!Array.isArray(s.beaten)){ const ids = {F:'couch_golem', E:'iron_slime', D:'barbell_knight', C:'storm_sprinter', B:'plateau_titan', A:'shadow_self', S:'gravity_dragon', SS:'final_rep_god'};
@@ -4028,8 +4027,6 @@ function remindList(){
   if (r.rest){ let n = 0; const busy = new Set(list.map(x => ymd(x.schedule.at)));   // never on a day that already has a note
     for (let i = 1; i < 21 && n < 6; i++){ const iso = addDays(todayIso(), i); if (plan[iso] || trainsOn(iso) || busy.has(iso)) continue;
     add(RM.rest + n++, iso, r.time, '🧘 Rest day', REST_LINES[seeded('rd' + iso, REST_LINES.length)], {extra:{go:'today'}}); } }
-  // a pet coming home from an adventure (the Games tab, when the app has it)
-  if (window.TA_GAMES) TA_GAMES.notes().forEach((n, i) => { if (n.at.getTime() > soon) list.push({id:RM.base + RM.pet + i, title:n.title, body:n.body, schedule:{at:n.at, allowWhileIdle:true}, extra:{go:'games'}}); });
   // never more than 3 on one day: your workout first, then the streak saver, event deadlines, the recap, and the rest
   const slot = x => x.id - RM.base, pri = x => { const s = slot(x); return s < RM.saver ? 1 : s < RM.recap ? 2 : s >= RM.pet && s < RM.event ? 9 : s === RM.event + 1 || s === RM.event + 2 ? 3 : s === RM.recap ? 4 : s === RM.chal ? 5 : s === RM.season ? 6 : s === RM.raid ? 7 : s === RM.event ? 8 : 9; };
   const byDay = {}; for (const x of list) (byDay[ymd(x.schedule.at)] = byDay[ymd(x.schedule.at)] || []).push(x);
@@ -4047,7 +4044,7 @@ function remindBoot(){ const N = NOTIF(); if (!N || remindReady) return; remindR
   try { N.registerActionTypes({types:[{id:'TA_TRAIN', actions:[{id:'start', title:'Start workout', foreground:true}]}]}); } catch(e){}
   try { N.addListener('localNotificationActionPerformed', ev => { const go = ((ev.notification || {}).extra || {}).go || 'today';
     document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch(e){} });
-    tab = go === 'progress' ? 'progress' : go === 'games' && window.TA_GAMES ? 'games' : 'today'; render();
+    tab = go === 'progress' ? 'progress' : go === 'games' ? 'games' : 'today'; render();
     if (go === 'train' && ev.actionId === 'start') setTimeout(() => { const b = document.querySelector('[data-act="startWk"]'); if (b) b.click(); }, 350); }); } catch(e){} }
 async function remindTest(){ const N = NOTIF(); if (!N) return; let ok = false;
   try { ok = (await N.checkPermissions()).display === 'granted' || (await N.requestPermissions()).display === 'granted'; } catch(e){}
@@ -6304,9 +6301,9 @@ const TS_EXTRA = {
   neon:{ back(c, W, H, t){ const FY = Math.round(H * .70);
       const pulse = Math.sin(t * 2.2) * .5 + .5, fl = Math.sin(t * 17) > .93 ? .35 : 1;
       for (const [x, col] of [[W * .06, '#5ad8ff'], [W * .94, '#ff5ad8']]){ c.globalAlpha = (.25 + .2 * pulse) * fl; tsR(c, x - 4, H * .3, 8, FY - H * .3, col); c.globalAlpha = .9 * fl; tsR(c, x - 1, H * .3, 2, FY - H * .3, '#ffffff'); c.globalAlpha = 1; }   // neon tubes on the pillars
-      const dx = W / 2, dy = Math.round(H * .25); c.globalAlpha = .55 + .3 * pulse;   // a neon dumbbell sign
-      tsR(c, dx - 26, dy - 1, 52, 2, '#ffd25a'); for (const s of [-1, 1]){ tsR(c, dx + s * 26 - (s > 0 ? 0 : 6), dy - 8, 6, 16, '#ffd25a'); tsR(c, dx + s * 33 - (s > 0 ? 0 : 4), dy - 5, 4, 10, '#ffd25a'); }
-      c.globalAlpha = .15 + .1 * pulse; tsEllipse(c, dx, dy, 52, 16, '#ffd25a'); c.globalAlpha = 1;
+      const dx = Math.round(W * .215), dy = Math.round(H * .43); c.globalAlpha = .55 + .3 * pulse;   // a neon dumbbell sign on the left wall, clear of the title and the word signs
+      tsR(c, dx - 8, dy - 1, 16, 2, '#ffd25a'); for (const s of [-1, 1]){ tsR(c, dx + s * 8 - (s > 0 ? 0 : 4), dy - 7, 4, 14, '#ffd25a'); tsR(c, dx + s * 13 - (s > 0 ? 0 : 3), dy - 4, 3, 8, '#ffd25a'); }
+      c.globalAlpha = .15 + .1 * pulse; tsEllipse(c, dx, dy, 22, 13, '#ffd25a'); c.globalAlpha = 1;
       const vx = W * .2, vy = FY + 10; tsR(c, vx - 8, vy, 16, 3, '#3a3450'); for (let i = 0; i < 10; i++){ const k = ((t * .6 + i / 10) % 1); c.globalAlpha = .3 * (1 - k); tsEllipse(c, vx + Math.sin(t + i) * 4, vy - k * 50, 4 + k * 10, 3 + k * 4, '#b8b0d8'); } c.globalAlpha = 1;   // steam vent
       tsGlow(c, W / 2, FY, '#b06aff', 34); },
     front(c, W, H, t){ const f = (t % 7.3); if (f < .08 || (f > .16 && f < .2)){ c.globalAlpha = .18; tsR(c, 0, 0, W, H, '#e8e4ff'); c.globalAlpha = 1; } } },   // distant lightning
@@ -9326,7 +9323,7 @@ const TOURS = {
     {sel:'.quests', t:'Quests', x:'Small daily and weekly goals (stretch, drink water, finish your sets) for bonus XP and Grind.'},
     {sel:'.tabs [data-tab=calendar]', t:'Calendar', x:'Which days you train, what you did, and your streak.'},
     {sel:'.tabs [data-tab=arcs]', t:'Arcs', x:'Arcs are training plans, like seasons of a show. Pick one that fits your goal. You can switch anytime.'},
-    {sel:'.tabs [data-tab=games]', t:'Dream Gym', x:'Build your own gym, make friends with the members and grow it into the best in town. Your real workouts help it earn more.'},
+    {sel:'.tabs [data-tab=games]', t:'Your clubhouse', x:'A room that fills up as you train. Workouts, new maxes, bosses and ranks all bring new things to put in it.'},
     {sel:'.tabs [data-act=shop]', t:'Shop', x:'Workouts pay Grind, big wins pay Glory. Spend them on outfits, pets, auras and titles. No real money.'},
     {sel:'.tabs [data-tab=progress]', t:'Progress', x:'Your stats, rewards and history. Your maxes are here too: the most you can lift one time. Guesses are fine, and the app adjusts as you get stronger.'},
     {sel:'#todayRv', t:'Friends & Rivals', x:'Add friends to cheer each other on, or rivals to race in weekly showdowns.'},
@@ -9661,7 +9658,7 @@ function completeWorkout(){
   parts.push(...quests);
   const items = checkItems();   // gear this workout just unlocked
   const pay = shopPay({n, total, rank:p.rank, prs:prs.length, bossDay:bossWon, arcDone, oldXp:old, quests:quests.reduce((a, q) => a + (q[2] || 0), 0)});
-  if (window.TA_GAMES) pay.tix = TA_GAMES.earn();   // tickets for the Games tab
+  { const n = TA_CLUB.names(); pay.club = n.length > 3 ? `${n.length} new pieces` : n.join(', '); }   // what this workout just earned for the clubhouse
   entry.coins = pay.coins; if (pay.gems) entry.gems = pay.gems;   // for History
   wkSummary ={p, w, d, rows, n, total, vol, gain, parts, old, arcDone, boss, bossWon, stats, statsBefore, ovrBefore, quests, items, pay, achs, boosts, seasonGot, seasonTier, rewards:rewardsBetween(old, S.xp),
     rankedUp:rankFor(old).k !== rankFor(S.xp).k, theme, flairs:announceFlairs()};
@@ -9902,7 +9899,7 @@ function render(animate){
   const v = document.getElementById('view');
   v.classList.toggle('view-enter', !!animate);
   document.querySelector('.hud').hidden = tab === 'today' || tab === 'progress' || tab === 'games' || tab === 'rivals';   // the banner and the card carry the character there
-  v.innerHTML =tab === 'rivals' ? viewRivals() : tab === 'today' ? viewToday() : tab === 'calendar' ? viewCalendar() : tab === 'games' ? TA_GAMES.view() : tab === 'arcs' ? viewArcs() : viewProgress();
+  v.innerHTML =tab === 'rivals' ? viewRivals() : tab === 'today' ? viewToday() : tab === 'calendar' ? viewCalendar() : tab === 'games' ? TA_CLUB.view() : tab === 'arcs' ? viewArcs() : viewProgress();
   paintRivals(); landPendingCode(); cloudBoot(); inviteCheck();
   if (!auth() && tab === 'today') setTimeout(maybeRecap, 1500);   // signed in, it waits for friends' numbers (netLoad)
   if (tab === 'today' && !S.tourAsked) setTimeout(tourOffer, 1800);   // and players from before the tour existed, once
@@ -9910,7 +9907,7 @@ function render(animate){
   if (animate) [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 6)));
   wideSplit(v);
   if (tab === 'progress' && progTab === 'maxes') updateEstimate();
-  if (tab === 'games') TA_GAMES.afterRender();
+  if (tab === 'games') TA_CLUB.afterRender(); else TA_CLUB.dot();
   paintHeroes(); evFxStart();
   if (settingsOpen()) renderSettings();
 }
@@ -10273,7 +10270,7 @@ function toast(msg){
 
 let resetT;
 document.addEventListener('click', e => {
-  if (e.target.id === 'heroEditor'){ closeDialog('heroEditor'); render(); return; }
+  if (e.target.id === 'heroEditor'){ closeCloset(); return; }
   if (e.target.id === 'settings'){ closeDialog('settings'); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
@@ -10282,7 +10279,7 @@ document.addEventListener('click', e => {
   if (a !== 'delArc') deleteArmed = null;
   // Leaving an arc mid-way resets your place in it, so ask for a second tap
   if (a !== 'restartArc') restartArmed = null;
-  if (a === 'tab'){ if (shopUi) closeShop(); tab = t.dataset.tab; if (tab === 'maxes'){ tab = 'progress'; progTab = 'maxes'; }   // Maxes is a page of Progress
+  if (a === 'tab'){ if (shopUi) closeShop(); TA_CLUB.leave(); tab = t.dataset.tab; if (tab === 'maxes'){ tab = 'progress'; progTab = 'maxes'; }   // Maxes is a page of Progress
     render(true); window.scrollTo(0, 0); }
   else if (a === 'check'){
     // Toggle in place so the check icon can animate and focus stays put
@@ -10361,12 +10358,7 @@ document.addEventListener('click', e => {
   else if (a === 'histMore'){ histShow += 12; render(); }
   else if (a === 'lorePlay') lorePlay(+t.dataset.v);
   else if (a === 'castOpen') castOpen(t.dataset.v);
-  else if (a === 'gameOpen') TA_GAMES.open(t.dataset.v);
-  else if (a === 'gameQuit') TA_GAMES.quit();
-  else if (a === 'gameAgain') TA_GAMES.again();
-  else if (a === 'gameClose') TA_GAMES.close();
-  else if (a === 'gameWall') TA_GAMES.wall();
-  else if (a === 'gameTest' && SHOW_TEST_TOOLS) TA_GAMES.test();
+  else if (a.startsWith('club')) TA_CLUB.act(a, t.dataset.v);
   else if (a === 'progTab'){ progTab = t.dataset.v; render(); const tb = document.querySelector('.prog-tabs'); if (tb && tb.getBoundingClientRect().top < 0) tb.scrollIntoView({block:'start'}); }
   else if (a === 'coachYes' || a === 'coachNo'){ const N = S.coachNotes || [], n = N[+t.dataset.i]; if (!n) return; N.splice(+t.dataset.i, 1);
     if (a === 'coachYes'){ S.tmAdd[n.lift] = (S.tmAdd[n.lift] || 0) + n.d; toast(`${LIFTS[n.lift]} working weights ${n.d > 0 ? '+' : '−'}${fmt(Math.abs(n.d))} ${S.unit}.`); } save(); render(); }
@@ -10450,8 +10442,8 @@ document.addEventListener('click', e => {
   else if (a === 'cmOpen') cmOpen(); else if (a === 'cmSave') cmSave(); else if (a === 'cmSport') cmSportPick();
   else if (a === 'cmSetSport'){ S.sport = t.dataset.v || null; save(); document.getElementById('rvDlg').close(); render(); toast(S.sport ? `Sport card set for ${SPORTS.find(x => x.id === S.sport).name}.` : 'Sport card set to all-round.'); }
   else if (a === 'allArcs'){ S.prefs.allArcs = !S.prefs.allArcs; save(); arcPath = null; render(); }
-  else if (a === 'openHero'){ previewRank = formIdx(); editG = S.hero.gender; renderHeroEditor(); openDialog('heroEditor', '[data-act=closeHero]'); document.getElementById('heName').value = S.hero.name; paintHeroes(); }
-  else if (a === 'closeHero'){ closeDialog('heroEditor'); render(); }
+  else if (a === 'openHero') openCloset(false);
+  else if (a === 'closeHero') closeCloset();
   else if (a === 'heroRank'){ previewRank = +t.dataset.v; renderHeroEditor(); paintHeroes(); }
   else if (a === 'heroForm'){ const v = +t.dataset.v, cur = rankIdx(); if (v > cur) return; const pr = S.hero[editG];
     if (v === cur) delete pr.form; else pr.form = v;   // your current rank means "follow my rank" as it rises
@@ -10560,7 +10552,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape'){
   if (tsx){ closeTitle('start'); return; }
   if (pf){ if (pf.canClose) closeProfiles(); return; }
   if (document.getElementById('wkDone').open) return;   // only Continue closes the workout complete page
-  if (closeDialog('rankup')) return; if (closeDialog('heroEditor')){ render(); return; }
+  if (closeDialog('rankup')) return; if (closeCloset()) return;
   if (!document.getElementById('arcBuilder').hidden){ cancelBuilder(); return; }   // asks once before throwing away edits
   if (closeDialog('settings')) return;
   if (ob && S.onboarded){ document.getElementById('welcome').hidden = true; behind().forEach(x => x.inert = false); ob = null; return; }   // replaying setup can be left
@@ -11271,6 +11263,14 @@ function gearHTML(pr){
   return `<div class="he-group"><h4>Training gear <span class="he-note">earned from training milestones · ${got} of ${ACCESSORIES.length} unlocked · one per slot</span></h4><div class="gear-grid">${ACCESSORIES.map(tile).join('')}</div></div>`;
 }
 function heFlairsRefresh(){ const el = document.getElementById('heFlairs'); if (el && !document.getElementById('heroEditor').hidden) el.innerHTML = flairsHTML(); }
+// The same editor opens from the Today card and from the wardrobe in the clubhouse, where its doors swing open first
+function openCloset(club = true){
+  const d = document.getElementById('heroEditor'); previewRank = formIdx(); editG = S.hero.gender;
+  if (club) heSec = window.TA_SHOP && TA_SHOP.state().owned.length || ACCESSORIES.some(a => S.items[a.id]) ? 'items' : 'style';
+  d.classList.toggle('he-closet', club); document.getElementById('heTitle').textContent = club ? 'Your closet' : 'Your character';
+  renderHeroEditor(); openDialog('heroEditor', '[data-act=closeHero]'); document.getElementById('heName').value = S.hero.name; paintHeroes(); if (club) sfx('tap');
+}
+function closeCloset(){ if (!closeDialog('heroEditor')) return false; render(); if (tab === 'games') TA_CLUB.dressed(); return true; }
 function renderHeroEditor(){
   // Male / Female tabs: picking one plays as that character and opens its own page
   document.getElementById('heTabs').innerHTML = Object.entries(GENDERS).map(([g, G]) =>
@@ -11312,7 +11312,7 @@ function renderHeroEditor(){
       + `<div class="he-colors">${LOOK_PARTS.map(part => editG === 'female' && part.k === 'band' ? {...part, label:'Hair tie', note:''} : part)   // her red accent is a hair tie
         .map(part => `<div class="he-crow"><span class="he-clbl">${part.label}${part.note ? `<small>${part.note}</small>` : ''}</span>${sw(part)}</div>`).join('')}</div>`,
     items: invEditorHTML() + gearHTML(pr),
-    stage: `<div class="he-group"><h4>Stage <span class="he-note">the backdrop behind your hero</span></h4><div class="opt-chips">${STAGES.map((s, i) => { const lv = stageLv(s);
+    stage: `<div class="he-group"><h4>Stage <span class="he-note">behind your hero${TA_CLUB.st().bg ? '' : ' and around your clubhouse'}</span></h4><div class="opt-chips">${STAGES.map((s, i) => { const lv = stageLv(s);
         return PREM_STAGES.has(s) && !isPremium() ? `<button class="opt locked prem-stage" data-act="premiumHub" title="Premium stage">${s} · Premium</button>`
           : lv && curLevel() < lv ? `<button class="opt locked" disabled title="Unlocks at Lv ${lv}">${s} · Lv ${lv}</button>`
           : `<button class="opt${PREM_STAGES.has(s) ? ' prem-stage' : ''}" data-act="heroStage" data-v="${i}" aria-pressed="${pr.stage === i}">${s}</button>`; }).join('')}</div></div>`

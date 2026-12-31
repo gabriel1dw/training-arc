@@ -53,6 +53,7 @@ const P = (name, n, reps, note) => ({name, note:note || 'Pick a weight that leav
 const D = (name, n, m, note) => X(name, n, m, 'm', note);
 const Y = (name, n, yd, note) => X(name, n, yd, 'yd', note);
 const M = (name, n, min, note) => X(name, n, min, 'min', note);
+const SS = (e, mate) => ({...e, ss:mate});   // done back to back with that exercise of the same day (see ssMate)
 
 // Every day opens with a warm-up for its path, then the main work, then that day's accessories (ACC)
 const WARMUP = {
@@ -107,7 +108,7 @@ const bbPct = (reps, w) => { const b = reps <= 5 ? .75 : reps <= 6 ? .725 : reps
 function bb(tier, w, days){
   const sets = [3,3,3,4,4,4][tier] + (w === 2 ? 1 : 0) - (w === 3 ? 1 : 0);
   const note = w === 3 ? "Recovery week: about 80% of last week's weight" : BB_NOTE[tier];
-  return days.map(([name, list]) => ({name, ex:list.map(([n, lift, reps, m]) => lift ? L(lift, sets, bbPct(reps, w) * (m || 1), reps, {name:n}) : P(n, sets, reps, note))}));   // m: share of the max for a variation (close-grip bench is about 90% of your bench)
+  return days.map(([name, list]) => ({name, ex:list.map(([n, lift, reps, m, ss], i) => { const e = lift ? L(lift, sets, bbPct(reps, w) * (m || 1), reps, {name:n}) : P(n, sets, reps, ss ? `Superset with ${list[i + 1][0].replace(/ \(.*/, '')}. ${note}` : note); return ss ? SS(e, list[i + 1][0]) : e; })}));   // ss: straight into the next one, then rest. m: share of the max for a variation (close-grip bench is about 90% of your bench)
 }
 
 const WAVE = [
@@ -365,7 +366,7 @@ const PROGRAMS = [
   arc('cali','E','Rooftop Arc','Bodyweight basics: squat, push, pull, and core. Reps climb every week. No equipment needed.', WN_BUILD, w => [
     {name:'Lower Body Base', ex:[X('Bodyweight Squat',3,10+2*w), X('Glute Bridge',3,12+2*w), X('Reverse Lunge (each leg)',2,6+w), X('Plank',3,20+10*w,'sec')]},
     {name:'Upper Body Base', ex:[X('Push-up',3,6+2*w,null,'Knees on the ground is fine to start'), X('Inverted Row',3,6+2*w,null,'Use a sturdy table or a low bar'), X('Pike Push-up',2,5+w), X('Hollow Hold',3,15+5*w,'sec')]},
-    {name:'Full Body Circuit', ex:[X('Jump Squat',3,6+w), X('Push-up',3,5+2*w), X('Superman Hold',3,15+5*w,'sec'), X('Mountain Climber (each leg)',3,10+2*w)]}
+    {name:'Full Body Circuit', ex:[SS(X('Jump Squat',3,6+w), 'Push-up'), X('Push-up',3,5+2*w), SS(X('Superman Hold',3,15+5*w,'sec'), 'Mountain Climber (each leg)'), X('Mountain Climber (each leg)',3,10+2*w)]}
   ]),
   arc('cali','D','Street Arc','Full push-ups, rows, and your first pull-up negatives. Three days that build real bodyweight strength.', WN_BUILD, w => [
     {name:'Push Day', ex:[X('Push-up',4,8+2*w), X('Pike Push-up',3,6+w), X('Bench Dip',3,10+2*w), X('Plank',3,30+10*w,'sec')]},
@@ -542,7 +543,7 @@ const PROGRAMS = [
   ]; }),
   arc('athlete','A','Game Speed Arc','Contrast lifting, reaction starts, and game-pace conditioning. In-shape and explosive at the same time.', WN_DELOAD, w => { const p = [.80,.83,.86,.68][w]; return [
     {name:'Contrast Lower', ex:[L('clean',5,p - .05,2,{name:'Hang Clean',note:'From your power clean max'}), L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3)]},
-    {name:'Contrast Upper', ex:[L('bench',4,p,3,{amrap:w<3}), X('Med Ball Chest Throw',4,4), P('Weighted Pull-up',4,5)]},
+    {name:'Contrast Upper', ex:[SS(L('bench',4,p,3,{amrap:w<3,note:'Superset: go straight into the chest throw'}), 'Med Ball Chest Throw'), X('Med Ball Chest Throw',4,4), P('Weighted Pull-up',4,5)]},
     {name:'Game Speed', ex:[Y('Reaction Start',8,10,'Go on a clap or a partner call'), Y('Flying Sprint',5,30), X('Mirror Drill',6,10,'sec'), Y('Pro Agility (5-10-5)',4,20)]},
     {name:'Conditioning', ex:[P('Single-Leg RDL (each leg)',3,6), Y('110-Yard Run',[6,7,8,5][w],110,'Hit each in 15–16 sec'), X('Ab Wheel Rollout',3,10)]}
   ]; }),
@@ -679,9 +680,9 @@ function sportArc(sp, season){ const [, sname, rank] = SEASONS.find(s => s[0] ==
       {name:'Power & Speed', ex:[spLift(B.power, 4, p, pwReps(B, 3)), vol(k.power[1], 3), vol(k.speed[0], 6), vol(k.agility[0], 4), spLift(B.acc, 3, p, 8)]},
       {name:`${sp.name} Skill & Conditioning`, ex:[k.skill[0], k.skill[1], vol(k.cond[1], 1), vol(k.agility[1], 4), B.core[0]]}];
     if (season === 'pre') return [
-      {name:'Lower Power', ex:[{...spLift(B.lower, dl ? 3 : 4, p, 3), note:'Contrast: right after each set, do the jump below'}, vol(k.power[0], 4), spLift(B.single, 3, 6), spLift(B.hinge, 3, p, 5), k.prehab[0]]},
+      {name:'Lower Power', ex:[{...spLift(B.lower, dl ? 3 : 4, p, 3), note:`Superset: right after each set, do the ${k.power[0].name}`, ss:k.power[0].name}, vol(k.power[0], 4), spLift(B.single, 3, 6), spLift(B.hinge, 3, p, 5), k.prehab[0]]},
       {name:'Speed & Agility', ex:[vol(k.speed[0], 6), vol(k.speed[1], 4), vol(k.agility[0], 4), vol(k.agility[1], 4), B.core[0]]},
-      {name:'Upper Power', ex:[{...spLift(B.push, dl ? 3 : 4, p, 3), note:'Contrast: follow each set with the explosive move below'}, k.upper, spLift(B.pull, 4, p, 5), spLift(B.power, 3, p, pwReps(B, 2)), k.prehab[1]]},
+      {name:'Upper Power', ex:[{...spLift(B.push, dl ? 3 : 4, p, 3), note:`Superset: right after each set, do the ${k.upper.name}`, ss:k.upper.name}, k.upper, spLift(B.pull, 4, p, 5), spLift(B.power, 3, p, pwReps(B, 2)), k.prehab[1]]},
       {name:'Game Conditioning', ex:[k.skill[0], vol(k.cond[0], 3), vol(k.cond[1], 1), B.core[1]]}];
     return [
       {name:'Strength Upkeep', ex:[spLift(B.lower, 3, p, 3), spLift(B.push, 3, p, 3), spLift(B.pull, 3, p, 6), k.prehab[0], B.core[0]]},
@@ -947,10 +948,10 @@ PROGRAMS.push(
     ['Lower B', [['Dumbbell Romanian Deadlift',null,12],['Reverse Lunge (each leg)',null,10],['Leg Extension',null,15],['Calf Raise',null,15]]]
   ])),
   arc('sculpt','C','Definition Arc','Four days with supersets and short rest. Your back, shoulders, glutes and arms start to show.', WN_DELOAD, w => bb(2, w, [
-    ['Lower Body', [['Back Squat','squat',10],['Walking Lunge (each leg)',null,12],['Leg Extension',null,15],['Hip Abduction Machine',null,20]]],
-    ['Upper Push', [['Dumbbell Chest Press',null,10],['Dumbbell Shoulder Press',null,12],['Lateral Raise',null,15],['Triceps Pushdown',null,15]]],
-    ['Glutes & Hamstrings', [['Barbell Hip Thrust',null,10],['Romanian Deadlift',null,10],['Leg Curl',null,12],['Cable Kickback (each leg)',null,15]]],
-    ['Upper Pull & Arms', [['Lat Pulldown',null,12],['Seated Cable Row',null,12],['Face Pull',null,15],['Dumbbell Curl',null,12]]]
+    ['Lower Body', [['Back Squat','squat',10],['Walking Lunge (each leg)',null,12],['Leg Extension',null,15,1,1],['Hip Abduction Machine',null,20]]],
+    ['Upper Push', [['Dumbbell Chest Press',null,10],['Dumbbell Shoulder Press',null,12],['Lateral Raise',null,15,1,1],['Triceps Pushdown',null,15]]],
+    ['Glutes & Hamstrings', [['Barbell Hip Thrust',null,10],['Romanian Deadlift',null,10],['Leg Curl',null,12,1,1],['Cable Kickback (each leg)',null,15]]],
+    ['Upper Pull & Arms', [['Lat Pulldown',null,12],['Seated Cable Row',null,12],['Face Pull',null,15,1,1],['Dumbbell Curl',null,12]]]
   ])),
   arc('sculpt','B','Hourglass Arc','Five days that build shoulders, back and glutes while keeping your waist tight. Shape, not just size.', WN_DELOAD, w => bb(3, w, [
     ['Back & Shoulders', [['Lat Pulldown',null,10],['Dumbbell Shoulder Press',null,10],['Cable Lateral Raise',null,15],['Rear Delt Fly',null,15]]],
@@ -1017,12 +1018,12 @@ PROGRAMS.push(
   arc('home','E','Bedroom Arc','Squats, knee push-ups, and core on the floor next to your bed. Twenty minutes, no equipment.', WN_BUILD, w => [
     {name:'Legs & Core', ex:[X('Bodyweight Squat',3,10+2*w), X('Glute Bridge',3,12+2*w), X('Reverse Lunge (each leg)',2,6+w), X('Plank',3,20+10*w,'sec')]},
     {name:'Push & Back', ex:[X('Knee Push-up',3,6+2*w), X('Doorframe Row (each arm)',3,8+w,null,'Grip the doorframe, lean back with straight arms, pull your chest to the frame'), X('Superman Hold',3,15+5*w,'sec'), X('Dead Bug (each side)',3,6+w)]},
-    {name:'Full Body Circuit', ex:[X('Squat to Calf Raise',3,10+w), X('Mountain Climber (each leg)',3,10+2*w), X('Bird Dog (each side)',3,8), X('Wall Sit',3,20+10*w,'sec')]}
+    {name:'Full Body Circuit', ex:[SS(X('Squat to Calf Raise',3,10+w), 'Mountain Climber (each leg)'), X('Mountain Climber (each leg)',3,10+2*w), SS(X('Bird Dog (each side)',3,8), 'Wall Sit'), X('Wall Sit',3,20+10*w,'sec')]}
   ]),
   arc('home','D','Living Room Arc','Full push-ups, split squats, and your first circuits. Three days that build real strength at home.', WN_BUILD, w => [
     {name:'Lower Body', ex:[X('Split Squat (each leg)',3,8+w), X('Single-Leg Glute Bridge (each leg)',3,8+w), X('Wall Sit',3,30+10*w,'sec'), X('Calf Raise',3,15+2*w)]},
     {name:'Upper Body', ex:[X('Push-up',4,6+2*w,null,'Knees down for the last reps is fine'), X('Pike Push-up',3,5+w), X('Doorframe Row (each arm)',3,10+w), X('Prone Y-T-W Raise',3,8,null,'Face down, thumbs up. Each letter is one rep.')]},
-    {name:'Conditioning', ex:[X('Burpee',3,6+w), X('Jump Squat',3,8+w), X('Shoulder Tap (each side)',3,10+w), X('Hollow Hold',3,15+5*w,'sec')]}
+    {name:'Conditioning', ex:[SS(X('Burpee',3,6+w), 'Shoulder Tap (each side)'), SS(X('Jump Squat',3,8+w), 'Hollow Hold'), X('Shoulder Tap (each side)',3,10+w), X('Hollow Hold',3,15+5*w,'sec')]}
   ]),
   arc('home','C','Home Dojo Arc','Four days: push, legs, back and core, and a HIIT day. Your room becomes the training ground.', WN_BUILD, w => [
     {name:'Push Day', ex:[X('Push-up',4,10+2*w), X('Feet-Elevated Pike Push-up',3,6+w,null,'Feet on a bed or couch'), X('Diamond Push-up',3,6+w), X('Plank',3,40+10*w,'sec')]},
@@ -1155,7 +1156,7 @@ PROGRAMS.push(
   ]; }),
   arc('sport','A','Game Day Arc','Contrast lifting, reaction starts, and game-pace conditioning. Explosive and in shape at the same time.', WN_DELOAD, w => { const p = [.80,.83,.86,.68][w]; return [
     {name:'Contrast Lower', ex:[L('clean',4,p - .05,2,{name:'Hang Clean'}), L('squat',4,p,3,{amrap:w<3,note:'Superset each set with 3 box jumps'}), X('Box Jump',4,3)]},
-    {name:'Contrast Upper', ex:[L('bench',4,p,3,{amrap:w<3}), X('Med Ball Chest Throw',4,4), P('Pull-up',4,5)]},
+    {name:'Contrast Upper', ex:[SS(L('bench',4,p,3,{amrap:w<3,note:'Superset: go straight into the chest throw'}), 'Med Ball Chest Throw'), X('Med Ball Chest Throw',4,4), P('Pull-up',4,5)]},
     {name:'Game Speed', ex:[Y('Reaction Start',8,10,'Go on a clap or a partner call'), X('Mirror Drill',6,10,'sec'), X('Approach Jump',4,3), Y('Pro Agility (5-10-5)',4,20)]},
     {name:'Conditioning', ex:[P('Single-Leg RDL (each leg)',3,6), Y('Shuttle Run',[6,7,8,5][w],60,'Game pace'), X('Ab Wheel Rollout',3,8)]}
   ]; }),
@@ -9585,19 +9586,19 @@ function openGlossary(){ rvDlg(`<b class="rl-h">What do these words mean?</b><dl
 let wk = null;   // {active: exercise index, drafts: what's typed per exercise, tool: 'tips' | 'swap' | null}
 function wkPlan(){
   const p = prog(), {w, d} = curPos(), day = liveDay(p, w, d);
-  return {p, w, d, day, ex:day.ex.map((ex, ei) => ({ei, base:ex.swappedFrom || ex.name, swapped:!!ex.swappedFrom, extra:!!ex.extra, name:ex.lift ? ex.name : swapOf(ex.name), acc:!!ex.acc, note:!ex.lift && S.swaps[ex.name] ? '' : ex.note, lift:ex.lift, unit:ex.sets[0].unit || null,
+  return {p, w, d, day, ex:day.ex.map((ex, ei) => ({ei, base:ex.swappedFrom || ex.name, swapped:!!ex.swappedFrom, extra:!!ex.extra, ss:ex.ss || '', name:ex.lift ? ex.name : swapOf(ex.name), acc:!!ex.acc, note:!ex.lift && S.swaps[ex.name] ? '' : ex.note, lift:ex.lift, unit:ex.sets[0].unit || null,
     pick:!ex.lift && !!ex.sets[0].pick, weighted:!!ex.lift || !!ex.sets[0].pick,
     sets:ex.sets.map((s, si) => ({key:`${dayPrefix()}${ei}|${si}`, reps:s.reps, amrap:!!s.amrap, weight:ex.lift ? setWeight(p, s, ex.lift) : 0}))}))};
 }
 const setDone = s => !!S.done[s.key];
 const exDone = e => e.sets.every(setDone);
 // Supersets: two exercises of today's workout done back to back, resting only after both. S.supers keeps the pairs by name
-// ([a, b, 1], or 0 for one you split up), so they're there again next week. A program note that asks for one ("Superset each
-// set with 3 box jumps") pairs the two by itself.
+// ([a, b, 1], or 0 for one you split up), so they're there again next week. An exercise that names its partner (ss), or a note that
+// asks for one ("Superset each set with 3 box jumps"), pairs the two by itself.
 function ssMate(plan, e){ if (!e || /warm-up/i.test(e.base)) return null; const by = n => plan.ex.find(x => x.base === n), L = S.supers || [];
   const mine = x => { if (by(x.base) !== x) return null; for (const [a, b, on] of L){ const o = on && (a === x.base ? b : b === x.base ? a : null), m = o && by(o); if (m && m !== x) return m; } return null; };
   const m = mine(e); if (m) return mine(m) === e ? m : null;
-  const asks = (x, y) => { const q = /superset each set with \d+ (.+?)s?\.?$/i.exec(x.note || ''); return !!q && y.base.toLowerCase() === q[1].toLowerCase(); }, split = x => L.some(([a, b, on]) => !on && (a === e.base && b === x.base || b === e.base && a === x.base));
+  const asks = (x, y) => { if (x.ss) return x.ss === y.base; const q = /superset each set with \d+ (.+?)s?\.?$/i.exec(x.note || ''); return !!q && y.base.toLowerCase() === q[1].toLowerCase(); }, split = x => L.some(([a, b, on]) => !on && (a === e.base && b === x.base || b === e.base && a === x.base));
   return plan.ex.find(x => x !== e && (asks(e, x) || asks(x, e)) && !split(x) && !mine(x)) || null; }
 // Where to go after a set, and the seconds of rest first: [exercise or null, seconds]
 function ssNext(plan, e, s, is = setDone){ const k = x => x.sets.filter(is).length, open = x => k(x) < x.sets.length, m = ssMate(plan, e), sec = restFor(e, s);
@@ -10301,6 +10302,19 @@ const imgOf = src => new Promise(ok => { const im = new Image(); im.onload = () 
 const HERO_POSE = {   // how the hero stands: after a workout, on a rest day, on a boss day, and when the streak is at risk
   flex:{y:3, hl:[-28, -21], hr:[28, -21], fl:[-9, 0], fr:[9, 0], breath:1, head:-.03, kl:.6, kr:.6}, rest:{y:1, hip:.04, tilt:-.04, hl:[2, 37], hr:[-2, 37], fl:[-3, 0], fr:[9, 0], head:.05, nod:1},
   fire:{y:9, yaw:.6, lean:.05, turn:.8, hl:[27, -9], hr:[35, -7], fl:[-16, 0], fr:[14, 0], kl:.6, kr:.8, el:.8, er:.8}, worry:{y:4, lean:-.05, tilt:.05, hl:[2, 37], hr:[-4, -20], head:.1, fl:[-1, 0], fr:[3, 0], er:.8}};
+// What the Apple Watch app shows away from a workout: you, today, check-ins, the week, records and the pet, plus today's sets so
+// a workout can be started on the wrist. Taken from the widgets' numbers, so the two always agree.
+function watchData(w){
+  const t = todayIso(), o = {who:w.who, name:w.name, rk:w.rank, rt:w.rankTitle, c:w.color, lv:w.level, pct:w.pct, nx:w.next, st:w.streak, sh:w.shields, wd:w.weekDone, wg:w.weekGoal, wx:Math.round(w.weekXp), ws:w.wk,
+    wk:w.week.map(d => ({d:d.d, k:d.k, i:d.i})), stage:stageFile(STAGES.find(n => n.toLowerCase() === w.stage) || 'Arena'), days:{}};
+  for (let i = 0; i < 4; i++){ const d = addDays(t, i), x = w.days[d] || {}; o.days[d] = {t:x.title, s:x.sub, rest:!!x.rest, done:!!x.done, boss:x.boss && w.boss ? w.boss.n : '', ex:x.ex || [], checks:((w.checks || {})[d] || []).map(c => ({id:c.id, t:c.t, x:c.x, d:!!c.d}))}; }
+  if (w.race) o.race = {n:w.race.n, me:Math.round(w.race.me), to:Math.round(w.race.to)};
+  if (w.pet) o.pet = {n:w.pet, lv:w.petLv, f:(w.petInfo || {}).form, pct:(w.petInfo || {}).pct || 0, nx:(w.petInfo || {}).next};
+  o.maxes = (w.maxes || []).slice(0, 5).map(m => ({n:LIFTS[m.id], v:m.v, u:m.u, h:m.h, d:m.d}));
+  if (S.onboarded && !logsByDay()[t]){ const was = wk; try { const plan = wkPlan(), total = plan.ex.reduce((a, x) => a + x.sets.length, 0), n = plan.ex.reduce((a, x) => a + x.sets.filter(setDone).length, 0); if (!was) wk = {active:0, drafts:{}};
+      o.ready = {id:dayPrefix(), t:plan.day.name, q:liveQueue(plan), total, done:n, xp:n ? Math.round(xpFor(n, plan.p, total)) : 0, per:Math.round(10 * XP_MULT[plan.p.rank])}; } catch (e) {} finally { wk = was; } }
+  return o;
+}
 const b64of = (c, type, q) => c.toDataURL(type || 'image/png', q).split(',')[1];
 // Little pixel signs beside the hero's head, so each mood reads at a glance
 function moodMark(c, mood){
@@ -10356,7 +10370,7 @@ async function widgetSync(){
   const nx = taNx(); if (!nx || !KEY) return;
   if (widgetBusy){ widgetAgain = true; return; }   // one at a time: the first one after an update sends many pictures
   widgetBusy = true;
-  try { const json = JSON.stringify(widgetData()); if (json !== widgetLast){ await nx.setWidget({json}); widgetLast = json; }   // the numbers first, they're quick
+  try { const wd = widgetData(); if (window.TA_CAN && TA_CAN.watch) try { wd.watch = watchData(wd); } catch (e) {} const json = JSON.stringify(wd); if (json !== widgetLast){ await nx.setWidget({json}); widgetLast = json; }   // the numbers first, they're quick
     if (S.onboarded && await widgetPics(nx)) await nx.setWidget({json}); } catch (e) { widgetLast = ''; }
   widgetBusy = false; if (widgetAgain){ widgetAgain = false; widgetSoon(); }
 }

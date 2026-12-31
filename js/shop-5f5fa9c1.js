@@ -33,7 +33,7 @@
   }
   const mixhex = (a, b, t) => { const A = hx(a), B = hx(b); return '#' + A.map((x, i) => Math.floor(255 * (x * (1 - t) + B[i] * t)).toString(16).padStart(2, '0')).join(''); };
   const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
-  const pix = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, img.width, img.height); };
+  const pix = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(img, 0, 0); return x.getImageData(0, 0, img.width, img.height); };
   const sheets = {};
   function sheetsFor(body, rank) {
     const k = body + rank; if (sheets[k]) return sheets[k];
@@ -191,7 +191,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
   const weekIndex = d => Math.floor((dayIndex(d) + 3) / 7);
   // every pack can add items to a month; they all join that month's season
   const seasonFor = d => { const all = (D().seasons || []).filter(s => s.month === d.getMonth() + 1); if (!all.length) return null;
-    return Object.assign({}, all[0], { items: [...new Set(all.flatMap(s => s.items))] }); };
+    return Object.assign({}, all[0], { name: ({ 1: 'FRESH START', 2: 'IRON HEARTS' })[all[0].month] || all[0].name, items: [...new Set(all.flatMap(s => s.items))] }); };
   // a limited event (the event pack): while it's on, every day shop also sells its gear and the shops dress up for it
   const eventOn = d => { const k = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return (window.TA_EVENTS || []).find(e => k >= e.from && k <= e.to) || null; };
   function untilHour(now, hour) { const e = new Date(now); e.setHours(hour, 0, 0, 0); if (e <= now) e.setDate(e.getDate() + 1); return e; }
@@ -384,6 +384,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
 .tsh-back,.tsh-getgems,.tsh-getcoins{position:relative}
 .tsh-back::after,.tsh-getgems::after,.tsh-getcoins::after,.tsh-btn::after{content:"";position:absolute;inset:-8px}
 .tsh-tab::after{content:"";position:absolute;inset:-3px -2px}
+.tsh-sort{position:relative}.tsh-sort::after,.tsh-chip::after{content:"";position:absolute;inset:-6px -3px}.tsh-chip{position:relative}
 .tsh-buy .bn{position:absolute;left:36px;top:3px;font:900 9px/11px var(--ff);color:var(--bartxt);white-space:nowrap;max-width:140px;overflow:hidden}
 .tsh-buy .br{position:absolute;left:36px;top:14px;font:800 7px/9px var(--ff);white-space:nowrap;max-width:146px;overflow:hidden;text-overflow:ellipsis}
 .tsh-buy .bd{position:absolute;left:36px;top:22px;font:600 6px/8px var(--ff);color:var(--muted);white-space:nowrap;max-width:142px;overflow:hidden}
@@ -588,7 +589,8 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
         lines.push(`${stock.event.name} gear is in! It leaves in ${left} day${left === 1 ? '' : 's'}.`); }
       const wk = Object.keys(stock.tags).find(k => stock.tags[k] === 'week');
       if (wk) lines.push(V.week(data.items[wk].name));
-      if (stock.season) { const left = new Date(date.getFullYear(), date.getMonth() + 1, 1) - date, n = Math.ceil(left / 864e5);
+      if (stock.season && !(stock.event && stock.event.name.toUpperCase() === stock.season.name)) {   // the event already said it
+        const left = new Date(date.getFullYear(), date.getMonth() + 1, 1) - date, n = Math.ceil(left / 864e5);
         lines.push(`${stock.season.say} ${stock.season.name} items leave in ${n} day${n === 1 ? '' : 's'}.`); }
     }
     lines.push(...V.tips.slice().sort(() => Math.random() - .5));
@@ -668,7 +670,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
         </button>`;
       }).join('') : `<div class="tsh-empty">Nothing in this tab today.<br>Check back tomorrow!</div>`;
       stage.querySelectorAll('.tsh-card').forEach(b => b.onclick = () => { selId = b.dataset.id; const it = data.items[selId];
-        say(it.drop && !ST.owned.includes(selId) ? `That one only drops from the ${bossOf(it)}. Beat it and maybe it's yours.` : it.drop ? `The ${it.name}... you took that from the ${bossOf(it)}? Impressive.` : V.look(it.name, it.desc), 'look'); render(); openSheet(); });
+        say(it.how && !ST.owned.includes(selId) ? it.how : it.how ? it.desc : it.drop && !ST.owned.includes(selId) ? `That one only drops from the ${bossOf(it)}. Beat it and maybe it's yours.` : it.drop ? `The ${it.name}... you took that from the ${bossOf(it)}? Impressive.` : V.look(it.name, it.desc), 'look'); render(); openSheet(); });
     }
 
     // ---------- try-on stage ----------
@@ -694,7 +696,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
       const id = selId, it = data.items[id], owned = ST.owned.includes(id), eq = ST.equipped[it.type] === id;
       $('.tsh-buy img').src = it.icon; $('.tsh-buy .bn').textContent = it.name.toUpperCase();
       $('.tsh-buy .br').textContent = data.rarityName[it.r] + ' · ' + TYPE_SLOT[it.type] + (it.drop ? ' · BOSS DROP' : stock.tags[id] === 'week' ? ' · THIS WEEK ONLY' : stock.tags[id] === 'event' ? ` · ${stock.event.name.toUpperCase()} ONLY` : stock.tags[id] === 'season' ? ' · LIMITED: ' + stock.season.name : ''); $('.tsh-buy .br').style.color = data.rarity[it.r];
-      if (it.drop) { const pg = TA_SHOP.bossProgress(it.drop); $('.tsh-buy .bd').textContent = (owned ? it.desc : 'Beat the ' + bossOf(it) + ' to unlock') + ' · ' + pg.have + '/' + pg.total + ' found'; }
+      if (it.drop) { const pg = TA_SHOP.bossProgress(it.drop); $('.tsh-buy .bd').textContent = it.how ? (owned ? it.desc : it.how) : (owned ? it.desc : 'Beat the ' + bossOf(it) + ' to unlock') + ' · ' + pg.have + '/' + pg.total + ' found'; }
       else $('.tsh-buy .bd').textContent = it.desc;
       const b = $('.tsh-btn'); b.classList.toggle('eqd', eq);
       b.classList.toggle('lk', !owned && !!it.drop);
@@ -708,7 +710,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
     function toast(t) { const e = $('.tsh-toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1600); }
     $('.tsh-btn').onclick = () => {
       const id = selId, it = data.items[id];
-      if (!ST.owned.includes(id) && it.drop) { toast(`Beat the ${bossOf(it)} to get this!`); return; }
+      if (!ST.owned.includes(id) && it.drop) { toast(it.how || `Beat the ${bossOf(it)} to get this!`); return; }
       const gate = window.TA_WEAR_GATE ? TA_WEAR_GATE(it) : null;
       if (ST.owned.includes(id)) {
         if (ST.equipped[it.type] !== id && gate) { toast(gate); return; }
@@ -1048,7 +1050,7 @@ window.TA_SHOP_DATA = {"shops": {"dojo-supply": {"id": "dojo-supply", "title": "
   // Shop icon: the effect frozen at its most telling moment, on a dark disc, snapped to hard pixels
   const ICON_K = { fx_lunar: .2, fx_laser: .08, fx_solar: .12, fx_thunder: .1, fx_lance: .35, fx_ink: .4, fx_wave: .45, fx_firework: .3, fx_dragon_fist: .5, fx_palm: .15, fx_tackle: .12, fx_combo_breaker: .2, fx_heart: .1, fx_glitch: .2, fx_food_coma: .45, fx_whistle: .35, fx_data: .3, fx_hit_stick: .12 };
   function icon(id, color) {
-    const N = 48, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+    const N = 48, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', {willReadFrequently:true});
     x.fillStyle = '#1c1828'; x.beginPath(); x.arc(24, 25, 21, 0, TAU); x.fill(); x.strokeStyle = color || '#ffffff'; x.globalAlpha = .55; x.lineWidth = 2; x.stroke(); x.globalAlpha = 1;
     x.save(); x.beginPath(); x.arc(24, 25, 20, 0, TAU); x.clip();
     draw(x, id, ICON_K[id] != null ? ICON_K[id] : .3, 24, 26, { r: 15, seed: 3, w: N, h: N, color }); x.restore();

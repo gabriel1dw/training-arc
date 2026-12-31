@@ -67,7 +67,8 @@
 .ta-sub{font:600 8px/10px var(--f);color:#d4d4de;margin-top:2px}
 .ta-log{display:flex;gap:6px;margin-top:3px;align-items:center}
 .ta-step{display:flex;align-items:center;background:#15121a;border:1px solid #3a3440;border-radius:5px;height:22px}
-.ta-step button{width:22px;height:22px;border:0;background:none;color:#fff;font:800 13px/1 var(--f);padding:0;cursor:pointer}
+.ta-step button{position:relative;width:22px;height:22px;border:0;background:none;color:#fff;font:800 13px/1 var(--f);padding:0;cursor:pointer}
+.ta-step button::after{content:"";position:absolute;inset:-5px}
 .ta-step span{min-width:30px;text-align:center;font:800 10px/22px var(--f);font-variant-numeric:tabular-nums}
 .ta-step small{font:600 6px/1 var(--f);color:#aaa;margin-right:4px}
 .ta-btns{position:absolute;left:9px;right:9px;bottom:6px;display:flex;gap:6px}
